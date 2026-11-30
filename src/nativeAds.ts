@@ -27,6 +27,11 @@ export const setUnder16 = (on: boolean) => { store('hs-under16', on ? '1' : '0')
 // The app finds out itself where it comes from (HandwriteNative.adContext), so no build switch
 // can be forgotten. With isTesting the plugin replaces our ad unit with Google's test unit.
 let TESTING = true;
+// TestFlight builds show no ads at all for now (only the owner's test devices use them); consent and the
+// tracking prompt still run, so App Review sees the full flow. App Store builds always show real ads.
+// To show ads in TestFlight again, set this to false and upload a new build.
+const PAUSE_TESTFLIGHT_ADS = true;
+let PAUSED = false;
 
 type AdMobModule = typeof import('@capacitor-community/admob');
 let mod: Promise<AdMobModule> | undefined, ready: Promise<boolean> | undefined, loading: Promise<boolean> | undefined;
@@ -42,6 +47,7 @@ export function initAds(): Promise<boolean> {
       const { AdMob, AdmobConsentStatus } = await load();
       const context = await HandwriteNative.adContext().catch(() => null);
       TESTING = context?.distribution === 'debug';
+      PAUSED = PAUSE_TESTFLIGHT_ADS && context?.distribution === 'testflight';
       const { MaxAdContentRating } = await load(), minor = isUnder16();
       const consent = await AdMob.requestConsentInfo({ tagForUnderAgeOfConsent: minor });
       const finalConsent = consent.isConsentFormAvailable && consent.status === AdmobConsentStatus.REQUIRED
@@ -55,7 +61,7 @@ export function initAds(): Promise<boolean> {
       // School app: only ads rated for general audiences with parental guidance.
       await AdMob.initialize({ initializeForTesting: TESTING, tagForUnderAgeOfConsent: minor, maxAdContentRating: MaxAdContentRating.ParentalGuidance });
       await mute();
-      void prepareInterstitial();
+      if (!PAUSED) void prepareInterstitial();
       return true;
     } catch (error) { console.warn('[AdMob] Initialization failed', error); return false; }
   })().then(ok => { if (!ok) ready = undefined; return ok; }));
@@ -83,6 +89,7 @@ function prepareInterstitial() {
 export async function showInterstitialAd(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return true;
   if (!(await initAds())) return false;
+  if (PAUSED) return false;
   if (!interstitialReady) await Promise.race([prepareInterstitial(), wait(8000)]);
   if (!interstitialReady) return false;
   let handles: { remove: () => Promise<void> }[] = [];
