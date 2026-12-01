@@ -16,6 +16,7 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "recognizeDocument", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeSharedImages", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "adContext", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takePendingAction", returnType: CAPPluginReturnPromise),
     ]
 
     static let sharePasteboard = "de.vonhuelsen.handwritten.share"
@@ -110,6 +111,17 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
             } catch {
                 call.reject("Dokumenterkennung fehlgeschlagen: \(error.localizedDescription)")
             }
+        }
+    }
+
+    // MARK: Home-screen widgets
+
+    /// An action requested by a widget ("new"), handed to the web app once.
+    @objc func takePendingAction(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let action = WidgetLinks.pendingAction
+            WidgetLinks.pendingAction = nil
+            call.resolve(action.map { ["action": $0] } ?? [:])
         }
     }
 

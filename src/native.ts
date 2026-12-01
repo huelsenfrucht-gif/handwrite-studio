@@ -8,6 +8,7 @@ interface HandwriteNativePlugin {
   takeSharedImages(): Promise<{ images: string[] }>;
   recognizeDocument(options: { image: string }): Promise<{ blocks: DocBlock[] }>;
   adContext(): Promise<{ distribution: 'debug' | 'testflight' | 'appstore'; storageConsent?: boolean }>;
+  takePendingAction(): Promise<{ action?: 'new' }>;
 }
 
 /** The app's own Swift plugin (ios/App/App/HandwriteNativePlugin.swift). */
@@ -32,6 +33,12 @@ export async function takeSharedImages(): Promise<File[]> {
     const { images } = await HandwriteNative.takeSharedImages();
     return images.map((b64, i) => { const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); return new File([bytes], `Geteiltes Foto ${i + 1}.jpg`, { type: 'image/jpeg' }); });
   } catch { return []; }
+}
+
+/** What a home-screen widget asked for ("new" = new blank document); taken once. */
+export async function takePendingAction(): Promise<'new' | null> {
+  if (!hasNative()) return null;
+  try { return (await HandwriteNative.takePendingAction()).action ?? null; } catch { return null; }
 }
 
 /** iPadOS 26 document reading: paragraphs, exact lines and tables; null when not available. */

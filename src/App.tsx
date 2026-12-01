@@ -16,7 +16,7 @@ import { SettingsSheet } from './SettingsSheet';
 import { Slider, SliderRow } from './Slider';
 import { adsAvailable, initAds, showAdPrivacyOptions } from './nativeAds';
 import { Capacitor } from '@capacitor/core';
-import { hasNative, takeSharedImages } from './native';
+import { hasNative, takePendingAction, takeSharedImages } from './native';
 import { t as tr, locale as uiLocale, getLang, setLang } from './i18n';
 import { adBreak } from './AdChoice';
 const PhotoText=lazy(()=>import('./import/PhotoText').then(m=>({default:m.PhotoText})));
@@ -37,7 +37,7 @@ export default function App(){
  useEffect(()=>{if(!library)return;const revision=++saveRevision.current;setSaveStatus(tr('Speichert …'));const timer=setTimeout(()=>{saveQueue.current=saveQueue.current.catch(()=>{}).then(()=>saveLibrary(library)).then(()=>{if(revision===saveRevision.current)setSaveStatus(tr('Auf diesem Gerät gespeichert'));}).catch(()=>{setSaveStatus(tr('Speichern fehlgeschlagen'));notify(tr('Speicher voll oder nicht verfügbar. Bitte jetzt eine Studio-Sicherung herunterladen.'));});},350);return()=>clearTimeout(timer);},[library,notify]);
  const loaded=Boolean(library),libraryRef=useRef<Library|null>(null);libraryRef.current=library;
  // Photos shared from the Photos app ("Teilen → Handwritten") open the photo import in a new document.
- const receiveShared=useCallback(async()=>{const files=await takeSharedImages();if(!files.length)return;const n=newNote(tr('Foto vom {date}',{date:new Date().toLocaleDateString(uiLocale())}),libraryRef.current?.defaults);setLibrary(l=>l?{...l,notes:[n,...l.notes],activeId:n.id}:l);setView('studio');setModal(null);setSharedFiles(files);setPhotoText(true);},[]);
+ const receiveShared=useCallback(async()=>{if(await takePendingAction()==='new'){const n=newNote(undefined,libraryRef.current?.defaults);setLibrary(l=>l?{...l,notes:[n,...l.notes],activeId:n.id}:l);setView('studio');setModal(null);setSidebar(false);}const files=await takeSharedImages();if(!files.length)return;const n=newNote(tr('Foto vom {date}',{date:new Date().toLocaleDateString(uiLocale())}),libraryRef.current?.defaults);setLibrary(l=>l?{...l,notes:[n,...l.notes],activeId:n.id}:l);setView('studio');setModal(null);setSharedFiles(files);setPhotoText(true);},[]);
  useEffect(()=>{if(!loaded||!hasNative())return;void receiveShared();const onVisible=()=>{if(document.visibilityState==='visible')void receiveShared();};document.addEventListener('visibilitychange',onVisible);return()=>document.removeEventListener('visibilitychange',onVisible);},[loaded,receiveShared]);
  useEffect(()=>{const onUnload=(e:BeforeUnloadEvent)=>{if(saveStatus===tr('Speichert …')||saveStatus===tr('Speichern fehlgeschlagen')){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',onUnload);return()=>window.removeEventListener('beforeunload',onUnload);},[saveStatus]);
  const note=library?.notes.find(n=>n.id===library.activeId)||library?.notes[0];

@@ -45,6 +45,7 @@ Eine **iPad-App** (Capacitor + React + TypeScript, Querformat), die getippten Te
 | `ios/App/App/*.lproj/InfoPlist.strings` | Berechtigungstexte Deutsch/Englisch |
 | `ios/App/App/HandwriteNativePlugin.swift` | Apple-Texterkennung (Vision) für Fotos von Text und Tafelbildern |
 | `ios/App/ShareExtension/` | „Teilen mit Handwritten“ aus der Fotos-App |
+| `ios/App/HandwrittenWidgets/` | Home-Bildschirm-Widgets (ab iOS 17): **Lehrer-Knopf** (rot; pausiert eine laufende Aufnahme und öffnet eine wählbare App, Auswahl über „Widget bearbeiten“) und **Neues Blatt** (öffnet ein leeres Dokument). Ein Tipp öffnet `handwritestudio://lehrer?app=…` bzw. `handwritestudio://neu`; die App verarbeitet das in `ios/App/App/WidgetLinks.swift`, „neu“ holt die Web-App über `takePendingAction` ab. |
 | `src/goodnotes.ts` | Export als .goodnotes-Datei (Schrift als bearbeitbare Stiftstriche) |
 | `site/` | Statische Website (index, datenschutz, impressum, nutzungsbedingungen, support, lizenzen) |
 | `tests/` | Vitest-Tests |
