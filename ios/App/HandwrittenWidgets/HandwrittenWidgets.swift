@@ -4,12 +4,15 @@ import WidgetKit
 
 // Home-screen widgets for Handwritten. A tap opens the app through its own link scheme
 // (handwritestudio://…); the app then does the work (see WidgetLinks.swift in the app target).
+// Which app the teacher button switches to is chosen once in Handwritten (Einstellungen → Lehrer-Knopf).
 
 @main
 struct HandwrittenWidgets: WidgetBundle {
     var body: some Widget {
         TeacherWidget()
+        RecordWidget()
         NewNoteWidget()
+        if #available(iOS 18.0, *) { TeacherControl() }
     }
 }
 
@@ -17,105 +20,22 @@ struct HandwrittenWidgets: WidgetBundle {
 
 private extension Color {
     static let ink = Color(red: 0x1c / 255, green: 0x1d / 255, blue: 0x21 / 255)
+    static let night = Color(red: 0x0d / 255, green: 0x0d / 255, blue: 0x0f / 255)
     static let paper = Color(red: 0xf4 / 255, green: 0xf3 / 255, blue: 0xef / 255)
     static let rule = Color(red: 0xe2 / 255, green: 0xdf / 255, blue: 0xd8 / 255)
-    static let ruleStrong = Color(red: 0xcf / 255, green: 0xcc / 255, blue: 0xc4 / 255)
-    static let muted = Color(red: 0x6e / 255, green: 0x6c / 255, blue: 0x66 / 255)
     static let alarm = Color(red: 0xe5 / 255, green: 0x48 / 255, blue: 0x4d / 255)
-    static let alarmDeep = Color(red: 0xb3 / 255, green: 0x2a / 255, blue: 0x2f / 255)
+    static let alarmLight = Color(red: 0xf0 / 255, green: 0x6a / 255, blue: 0x6e / 255)
 }
 
-// MARK: - Teacher button
-
-/// Apps the teacher button can switch to. Opened by their public link scheme.
-enum TargetApp: String, AppEnum {
-    case goodnotes, notes, freeform, files, photos
-
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "App"
-    static var caseDisplayRepresentations: [TargetApp: DisplayRepresentation] = [
-        .goodnotes: "Goodnotes",
-        .notes: "Notizen",
-        .freeform: "Freeform",
-        .files: "Dateien",
-        .photos: "Fotos",
-    ]
-}
-
-struct TeacherConfiguration: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Lehrer-Knopf"
-    static var description = IntentDescription("Pausiert die Aufnahme und öffnet sofort eine andere App.")
-
-    @Parameter(title: "Öffnet", default: .goodnotes)
-    var app: TargetApp
-}
-
-struct TeacherEntry: TimelineEntry {
-    let date: Date
-    let app: TargetApp
-}
-
-struct TeacherProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> TeacherEntry { TeacherEntry(date: .now, app: .goodnotes) }
-    func snapshot(for configuration: TeacherConfiguration, in context: Context) async -> TeacherEntry {
-        TeacherEntry(date: .now, app: configuration.app)
-    }
-    func timeline(for configuration: TeacherConfiguration, in context: Context) async -> Timeline<TeacherEntry> {
-        Timeline(entries: [TeacherEntry(date: .now, app: configuration.app)], policy: .never)
-    }
-}
-
-struct TeacherWidgetView: View {
-    let entry: TeacherEntry
-
+/// Deep black with a soft top light, like the reference widgets.
+private struct NightBackground: View {
     var body: some View {
-        GeometryReader { geo in
-            let s = min(geo.size.width, geo.size.height)
-            ZStack {
-                // Raised round button with a soft highlight, like a real push button
-                Circle()
-                    .fill(Color.alarmDeep.opacity(0.55))
-                    .frame(width: s * 0.86, height: s * 0.86)
-                    .offset(y: s * 0.03)
-                    .blur(radius: s * 0.02)
-                Circle()
-                    .fill(LinearGradient(colors: [Color(red: 0.98, green: 0.42, blue: 0.44), .alarm, .alarmDeep],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: s * 0.82, height: s * 0.82)
-                    .overlay(
-                        Circle()
-                            .stroke(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)],
-                                                   startPoint: .top, endPoint: .center), lineWidth: s * 0.012)
-                    )
-                // A person in front of a board: the teacher
-                Image(systemName: "person.and.background.striped.horizontal")
-                    .font(.system(size: s * 0.34, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.2), radius: s * 0.012, y: s * 0.01)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
+        ZStack {
+            Color.night
+            LinearGradient(colors: [.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)
         }
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color(red: 0.86, green: 0.22, blue: 0.26), Color(red: 0.62, green: 0.1, blue: 0.14)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-        .widgetURL(URL(string: "handwritestudio://lehrer?app=\(entry.app.rawValue)"))
-        .accessibilityLabel(Text("Lehrer-Knopf"))
     }
 }
-
-struct TeacherWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "TeacherButton", intent: TeacherConfiguration.self, provider: TeacherProvider()) { entry in
-            TeacherWidgetView(entry: entry)
-        }
-        .configurationDisplayName("Lehrer-Knopf")
-        .description("Ein Tipp pausiert die laufende Aufnahme und öffnet sofort eine andere App. Welche, legst du mit „Widget bearbeiten“ fest.")
-        .supportedFamilies([.systemSmall])
-        .contentMarginsDisabled()
-    }
-}
-
-// MARK: - New document
 
 struct StaticEntry: TimelineEntry { let date: Date }
 
@@ -126,6 +46,132 @@ struct StaticProvider: TimelineProvider {
         completion(Timeline(entries: [StaticEntry(date: .now)], policy: .never))
     }
 }
+
+// MARK: - Teacher button
+
+/// A teacher at the board: a standing figure with a pointer in front of a chalkboard with writing.
+struct TeacherScene: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                // Board with chalk writing
+                RoundedRectangle(cornerRadius: w * 0.05, style: .continuous)
+                    .fill(Color.black.opacity(0.22))
+                    .overlay(RoundedRectangle(cornerRadius: w * 0.05, style: .continuous).stroke(.white.opacity(0.9), lineWidth: w * 0.025))
+                    .frame(width: w * 0.62, height: h * 0.52)
+                    .offset(x: w * 0.36, y: 0)
+                Text("a² + b²")
+                    .font(.system(size: w * 0.1, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .frame(width: w * 0.62, height: h * 0.3)
+                    .offset(x: w * 0.36, y: h * 0.04)
+                Capsule().fill(.white.opacity(0.55)).frame(width: w * 0.3, height: w * 0.025)
+                    .offset(x: w * 0.52, y: h * 0.36)
+                // Pointer from the hand to the board
+                Capsule().fill(.white).frame(width: w * 0.36, height: w * 0.025)
+                    .rotationEffect(.degrees(-32), anchor: .leading)
+                    .offset(x: w * 0.25, y: h * 0.47)
+                // The teacher
+                Image(systemName: "figure.stand")
+                    .resizable().scaledToFit()
+                    .foregroundStyle(.white)
+                    .frame(width: w * 0.36, height: h * 0.72)
+                    .offset(x: w * 0.0, y: h * 0.3)
+            }
+            .frame(width: w, height: h, alignment: .topLeading)
+        }
+    }
+}
+
+struct TeacherWidgetView: View {
+    var body: some View {
+        GeometryReader { geo in
+            let s = min(geo.size.width, geo.size.height)
+            TeacherScene()
+                .frame(width: s * 0.74, height: s * 0.74)
+                .shadow(color: .black.opacity(0.18), radius: s * 0.02, y: s * 0.01)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .containerBackground(for: .widget) {
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.95, green: 0.33, blue: 0.36), Color(red: 0.78, green: 0.16, blue: 0.2)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [.white.opacity(0.16), .clear], startPoint: .top, endPoint: .center)
+            }
+        }
+        .widgetURL(URL(string: "handwritestudio://lehrer"))
+        .accessibilityLabel(Text("Lehrer-Knopf"))
+    }
+}
+
+struct TeacherWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "TeacherButton", provider: StaticProvider()) { _ in TeacherWidgetView() }
+            .configurationDisplayName("Lehrer-Knopf")
+            .description("Ein Tipp pausiert die laufende Aufnahme und öffnet sofort deine Notiz-App. Welche, stellst du in Handwritten unter Einstellungen ein.")
+            .supportedFamilies([.systemSmall])
+            .contentMarginsDisabled()
+    }
+}
+
+// MARK: - Start a recording
+
+struct RecordWidgetView: View {
+    /// A fixed, natural-looking sound wave; the last third glows red like "live".
+    private let bars: [Double] = [0.18, 0.3, 0.22, 0.45, 0.35, 0.62, 0.4, 0.8, 0.55, 1.0, 0.7, 0.9, 0.5, 0.75, 0.42, 0.6, 0.3]
+    var body: some View {
+        GeometryReader { geo in
+            let s = min(geo.size.width, geo.size.height)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: s * 0.04) {
+                    Circle().fill(Color.alarm).frame(width: s * 0.05, height: s * 0.05)
+                    Text("REC")
+                        .font(.system(size: s * 0.085, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Color.alarm)
+                        .tracking(s * 0.008)
+                }
+                Spacer(minLength: 0)
+                HStack(alignment: .center, spacing: s * 0.018) {
+                    ForEach(Array(bars.enumerated()), id: \.offset) { i, h in
+                        Capsule()
+                            .fill(i >= bars.count - 6 ? AnyShapeStyle(LinearGradient(colors: [.alarmLight, .alarm], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.9)))
+                            .frame(width: s * 0.03, height: max(s * 0.04, s * 0.3 * h))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
+                HStack(alignment: .center) {
+                    Text("Aufnahme")
+                        .font(.system(size: s * 0.13, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    ZStack {
+                        Circle().fill(Color.alarm.opacity(0.22)).frame(width: s * 0.25, height: s * 0.25)
+                        Circle().fill(LinearGradient(colors: [.alarmLight, .alarm], startPoint: .top, endPoint: .bottom)).frame(width: s * 0.17, height: s * 0.17)
+                    }
+                }
+            }
+            .padding(s * 0.1)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }
+        .containerBackground(for: .widget) { NightBackground() }
+        .widgetURL(URL(string: "handwritestudio://aufnahme"))
+    }
+}
+
+struct RecordWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "StartRecording", provider: StaticProvider()) { _ in RecordWidgetView() }
+            .configurationDisplayName("Aufnahme starten")
+            .description("Öffnet direkt „Transkribieren“: Fach wählen und los.")
+            .supportedFamilies([.systemSmall])
+            .contentMarginsDisabled()
+    }
+}
+
+// MARK: - New document
 
 /// Lined paper with a margin, like a page in an exercise book.
 struct RuledPaper: View {
@@ -178,5 +224,22 @@ struct NewNoteWidget: Widget {
     }
 }
 
-#Preview(as: .systemSmall) { TeacherWidget() } timeline: { TeacherEntry(date: .now, app: .goodnotes) }
+// MARK: - Teacher button in Control Center (iPadOS 18)
+
+@available(iOS 18.0, *)
+struct TeacherControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "TeacherControl") {
+            ControlWidgetButton(action: TeacherButtonIntent()) {
+                Label("Lehrer-Knopf", systemImage: "person.and.background.striped.horizontal")
+            }
+            .tint(.red)
+        }
+        .displayName("Lehrer-Knopf")
+        .description("Pausiert die Aufnahme und öffnet sofort deine Notiz-App.")
+    }
+}
+
+#Preview(as: .systemSmall) { TeacherWidget() } timeline: { StaticEntry(date: .now) }
+#Preview(as: .systemSmall) { RecordWidget() } timeline: { StaticEntry(date: .now) }
 #Preview(as: .systemSmall) { NewNoteWidget() } timeline: { StaticEntry(date: .now) }

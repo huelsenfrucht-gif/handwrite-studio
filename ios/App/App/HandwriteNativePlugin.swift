@@ -17,6 +17,7 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "takeSharedImages", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "adContext", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takePendingAction", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "teacherApp", returnType: CAPPluginReturnPromise),
     ]
 
     static let sharePasteboard = "de.vonhuelsen.handwritten.share"
@@ -123,6 +124,12 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
             WidgetLinks.pendingAction = nil
             call.resolve(action.map { ["action": $0] } ?? [:])
         }
+    }
+
+    /// Which app the teacher button opens: read without "app", set with "app".
+    @objc func teacherApp(_ call: CAPPluginCall) {
+        if let app = call.getString("app") { WidgetLinks.teacherApp = app }
+        call.resolve(["app": WidgetLinks.teacherApp])
     }
 
     // MARK: Photos from the share extension

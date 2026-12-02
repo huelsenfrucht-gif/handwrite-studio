@@ -1,0 +1,101 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Presentation, ArchiveRestore, ArrowLeft, ArrowRight, Check, CloudUpload, Download, FileText, HardDriveDownload, Mic, PenLine, Plus, Sparkles, X } from 'lucide-react';
+import { demoGlyphs } from './demo';
+import { guideY } from './Guide';
+import { t } from './i18n';
+import { hasNative, TEACHER_APPS, teacherApp } from './native';
+
+const DONE_KEY = 'hs-tutorial-done';
+const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
+/** Shown once on the first start; later from Einstellungen → „So funktioniert’s“. */
+export const tutorialSeen = () => store(DONE_KEY) === '1';
+export const markTutorialSeen = () => { store(DONE_KEY, '1'); };
+
+/** Handwriting sample drawn with the built-in letters (always the same, so it looks calm). */
+function Hand({ text, width, zone = 22 }: { text: string; width: number; zone?: number }) {
+  const parts: string[] = [];
+  let pos = 0;
+  for (const c of Array.from(text)) {
+    const g = demoGlyphs[c]?.[0];
+    if (!g) { pos += 26; continue; }
+    const at = pos, sx = zone / 40;
+    for (const s of g.strokes) parts.push(s.map((p, i) => `${i ? 'L' : 'M'}${((at + p.x) * sx).toFixed(1)} ${guideY(p.y, 4, zone).toFixed(1)}`).join(' '));
+    pos += Math.max(14, g.advance - 10);
+  }
+  const w = pos * zone / 40;
+  return <svg className="tu-hand" viewBox={`0 0 ${Math.max(w, 1)} ${zone * 3 + 8}`} width={Math.min(width, w * 1.4)} aria-hidden="true">
+    <g fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">{parts.map((d, i) => <path key={i} d={d} />)}</g>
+  </svg>;
+}
+
+/** Choice of the app the teacher button opens (also in the settings). */
+export function TeacherAppPicker({ compact }: { compact?: boolean }) {
+  const [app, setApp] = useState('goodnotes');
+  useEffect(() => { void teacherApp().then(setApp); }, []);
+  return <div className={`tu-apps ${compact ? 'compact' : ''}`} role="radiogroup" aria-label={t('Lehrer-Knopf öffnet')}>
+    {TEACHER_APPS.map(a => <button key={a.id} role="radio" aria-checked={app === a.id} className={app === a.id ? 'on' : ''}
+      onClick={() => { setApp(a.id); void teacherApp(a.id); }}>{app === a.id && <Check size={15} />}{t(a.label)}</button>)}
+  </div>;
+}
+
+type Slide = { key: string; eyebrow: string; title: string; text: string; points?: string[]; visual: ReactNode; extra?: ReactNode };
+
+export function Tutorial({ onClose }: { onClose: () => void }) {
+  const native = hasNative();
+  const slides: Slide[] = [
+    { key: 'hello', eyebrow: t('Willkommen'), title: t('Getippt. In deiner Handschrift.'), text: t('Handwritten schreibt deinen Text so, als hättest du ihn selbst mit dem Stift geschrieben. Alles bleibt auf deinem iPad.'),
+      visual: <div className="tu-paper"><Hand text="Hallo!" width={320} zone={30} /><span className="tu-paper-line" /><span className="tu-paper-line" /></div> },
+    { key: 'hand', eyebrow: t('Schritt 1'), title: t('Deine Handschrift einrichten'), text: t('Unter „Meine Handschrift“ schreibst du in fünf kurzen Stufen dein Alphabet. Danach kennt die App deine Schrift.'),
+      points: [t('Erst a–z und A–Z, dann Zahlen'), t('Später Buchstabenverbindungen für einen echten Schreibfluss')],
+      visual: <div className="tu-steps">{[1, 2, 3, 4, 5].map(n => <span key={n} className={n <= 2 ? 'on' : ''} style={{ animationDelay: `${n * 90}ms` }}>{n}</span>)}</div> },
+    { key: 'write', eyebrow: t('Schritt 2'), title: t('Schreiben und ausfüllen'), text: t('Text eintippen, aus einem PDF oder Foto übernehmen und auf „In Handschrift verwandeln“ tippen. Arbeitsblätter lädst du hoch und füllst sie direkt aus.'),
+      visual: <div className="tu-flow"><div className="tu-card typed"><FileText size={18} /><span>Die Zelle ist …</span></div><ArrowRight size={22} className="tu-arrow" /><div className="tu-card written"><Hand text="Die Zelle" width={170} zone={16} /></div></div> },
+    { key: 'record', eyebrow: t('Schritt 3'), title: t('Unterricht transkribieren'), text: t('„Transkribieren“ nimmt den Unterricht auf und macht daraus Text. Fach wählen, alle müssen einverstanden sein, los.'),
+      points: [t('Englisch- oder Französischunterricht? Fach wählen, dann werden beide Sprachen erkannt.'), t('Die Tonaufnahme wird automatisch gelöscht, der Text bleibt.')],
+      visual: <div className="tu-wave">{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ animationDelay: `${i * 60}ms`, height: `${18 + Math.abs(Math.sin(i * 1.7)) * 46}px` }} />)}<span className="tu-rec"><Mic size={20} /></span></div> },
+    { key: 'save', eyebrow: t('Wichtig'), title: t('Speichern und Laden'), text: t('Alles wird automatisch auf deinem iPad gespeichert. Aber: Löschst du die App oder bekommst ein neues iPad, ist ohne Sicherung alles weg.'),
+      points: [t('Sicherung speichern: Einstellungen → Sicherung → „Sicherung speichern“. Lege die Datei in „Dateien“ oder iCloud Drive ab.'), t('Sicherung laden: Auf dem neuen iPad Einstellungen → „Sicherung laden“ und die Datei wählen.'), t('Einzelne Dokumente teilst du über „Exportieren“ als PDF oder Notizbuch-Datei.')],
+      visual: <div className="tu-save"><div className="tu-file"><HardDriveDownload size={26} /><strong>Handwritten.handwrite.json</strong><small>{t('Dokumente, Ordner, Handschriften')}</small></div><div className="tu-save-row"><span><CloudUpload size={18} />{t('Speichern')}</span><span><ArchiveRestore size={18} />{t('Laden')}</span><span><Download size={18} />{t('Exportieren')}</span></div></div> },
+    ...(native ? [{ key: 'widgets', eyebrow: t('Schneller'), title: t('Widgets und Lehrer-Knopf'), text: t('Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“ → Handwritten. Den Lehrer-Knopf gibt es auch im Kontrollzentrum: oben rechts herunterwischen, ＋ → „Steuerelement hinzufügen“.'),
+      points: [t('Der Lehrer-Knopf pausiert die Aufnahme und springt sofort in deine Notiz-App. Welche, wählst du hier:')],
+      extra: <TeacherAppPicker />,
+      visual: <div className="tu-widgets"><span className="tu-w red"><Presentation size={58} strokeWidth={1.6} /></span><span className="tu-w night rec"><b className="tu-w-title">{t('Aufnahme')}</b><b className="tu-w-dot" /></span><span className="tu-w paper"><b className="tu-w-plus"><Plus size={20} /></b><b className="tu-w-name">{t('Neues Blatt')}</b></span></div> } as Slide] : []),
+    { key: 'go', eyebrow: t('Fertig'), title: t('Los geht’s'), text: t('Du findest diese Einführung jederzeit wieder unter Einstellungen → „So funktioniert’s“.'),
+      visual: <div className="tu-paper"><Sparkles size={26} className="tu-spark" /><Hand text="Viel Spaß!" width={340} zone={28} /><span className="tu-paper-line" /></div> },
+  ];
+  const [i, setI] = useState(0), [dir, setDir] = useState(1), [leaving, setLeaving] = useState(false);
+  const last = i === slides.length - 1;
+  const go = (n: number) => { if (n < 0 || n >= slides.length) return; setDir(n > i ? 1 : -1); setI(n); };
+  const close = () => { markTutorialSeen(); setLeaving(true); setTimeout(onClose, 260); };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'ArrowRight') go(i + 1); else if (e.key === 'ArrowLeft') go(i - 1); else if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  });
+  // Swipe between pages with a finger or the pencil.
+  const start = useRef<number | null>(null);
+  const s = slides[i];
+  return <div className={`tu-backdrop ${leaving ? 'leaving' : ''}`} role="dialog" aria-modal="true" aria-label={t('Einführung')}
+    onPointerDown={e => { if (!(e.target as HTMLElement).closest('button')) start.current = e.clientX; }}
+    onPointerUp={e => { if (start.current === null) return; const dx = e.clientX - start.current; start.current = null; if (dx < -60) go(i + 1); else if (dx > 60) go(i - 1); }}>
+    <section className="tu-sheet">
+      <button className="tu-skip" onClick={close} aria-label={t('Einführung schließen')}>{last ? <X size={20} /> : t('Überspringen')}</button>
+      <div className="tu-visual"><div key={s.key} className={`tu-stage ${dir > 0 ? 'from-right' : 'from-left'}`}>{s.visual}</div></div>
+      <div className="tu-copy">
+        <div key={s.key} className={`tu-text ${dir > 0 ? 'from-right' : 'from-left'}`}>
+          <span className="tu-eyebrow">{s.eyebrow}</span>
+          <h2>{s.title}</h2>
+          <p>{s.text}</p>
+          {s.points && <ul>{s.points.map((p, n) => <li key={n}><PenLine size={15} />{p}</li>)}</ul>}
+          {s.extra}
+        </div>
+        <footer className="tu-nav">
+          <div className="tu-dots" role="tablist">{slides.map((x, n) => <button key={x.key} role="tab" aria-selected={n === i} aria-label={t('Seite {n}', { n: n + 1 })} className={n === i ? 'on' : ''} onClick={() => go(n)} />)}</div>
+          <div className="tu-buttons">
+            {i > 0 && <button className="tu-back" onClick={() => go(i - 1)} aria-label={t('Zurück')}><ArrowLeft size={20} /></button>}
+            <button className="tu-next" onClick={() => last ? close() : go(i + 1)}>{last ? t('Los geht’s') : t('Weiter')}{!last && <ArrowRight size={18} />}</button>
+          </div>
+        </footer>
+      </div>
+    </section>
+  </div>;
+}

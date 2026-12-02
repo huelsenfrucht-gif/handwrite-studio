@@ -63,8 +63,10 @@ public class LectureRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         let room = call.getString("room") ?? "near", subject = call.getString("subject") ?? "general"
         let terms = (call.getArray("terms") as? [String] ?? []).prefix(100).map { String($0.prefix(60)) }
         let live = call.getBool("live") ?? true
+        let second = call.getString("secondLocale")
+        let secondTerms = (call.getArray("secondTerms") as? [String] ?? []).prefix(100).map { String($0.prefix(60)) }
         Task {
-            do { call.resolve(try await session.start(locale: locale, room: room, subject: subject, terms: Array(terms), live: live)) }
+            do { call.resolve(try await session.start(locale: locale, room: room, subject: subject, terms: Array(terms), live: live, secondLocale: second, secondTerms: Array(secondTerms))) }
             catch { call.reject(error.localizedDescription) }
         }
     }
@@ -153,7 +155,58 @@ enum LectureStore {
 // MARK: - Transcription engines
 
 /// One recognised passage, in seconds of recorded audio (pauses do not count).
-struct Passage { var start: Double; var end: Double; var text: String }
+/// One recognised word (or piece of text) with its time in the recording and how sure the recogniser was.
+struct Word { var start: Double; var end: Double; var text: String; var confidence: Double }
+
+struct Passage { var start: Double; var end: Double; var text: String; var confidence: Double = 1; var words: [Word] = [] }
+
+/// Lessons in a foreign language mix German and that language. The whole recording is recognised in both
+/// languages and compared sentence by sentence: the sentence ends of both recognitions cut the recording into
+/// short pieces, and for every piece the language whose words were recognised more surely (and more completely)
+/// wins. A recogniser listening to the wrong language produces few, unsure words, so the right one wins.
+func mergeLanguages(_ first: [Passage], _ second: [Passage]) -> [Passage] {
+    if second.isEmpty { return first }
+    if first.isEmpty { return second }
+    let words = [first.flatMap { $0.words }, second.flatMap { $0.words }]
+    guard !words[0].isEmpty, !words[1].isEmpty else { return first } // older recogniser: no word times
+    func sentenceEnds(_ w: [Word]) -> [Double] {
+        w.filter { $0.text.trimmingCharacters(in: .whitespaces).last.map { ".?!".contains($0) } ?? false }.map { $0.end }
+    }
+    let all = words[0] + words[1]
+    var cuts = ([all.map { $0.start }.min() ?? 0, all.map { $0.end }.max() ?? 0] + sentenceEnds(words[0]) + sentenceEnds(words[1])
+        + first.map { $0.start } + second.map { $0.start }).sorted()
+    cuts = cuts.reduce(into: [Double]()) { out, c in if let last = out.last, c - last < 0.6 { return }; out.append(c) }
+    var chosen: [(Word, Int)] = []
+    for i in 0..<max(0, cuts.count - 1) {
+        let from = cuts[i], to = i == cuts.count - 2 ? .infinity : cuts[i + 1]
+        let span = max(0.3, min(to, all.map { $0.end }.max() ?? to) - from)
+        let inside = words.map { list in list.filter { let mid = ($0.start + $0.end) / 2; return mid >= from && mid < to } }
+        let score = inside.map { list in list.reduce(0.0) { $0 + $1.confidence * max(0.05, $1.end - $1.start) } / span }
+        let winner = score[1] > score[0] ? 1 : 0
+        chosen += inside[winner].map { ($0, winner) }
+    }
+    // Back to passages: a new one where the language changes or after a longer pause.
+    var out: [Passage] = []
+    var piece: [Word] = [], lang = -1
+    func flush() {
+        guard let a = piece.first, let b = piece.last else { return }
+        var text = ""
+        for w in piece {
+            let t = w.text.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { continue }
+            text += text.isEmpty || t.first.map({ ".,!?;:".contains($0) }) == true ? t : " " + t
+        }
+        let conf = piece.reduce(0.0) { $0 + $1.confidence } / Double(piece.count)
+        if !text.isEmpty { out.append(Passage(start: a.start, end: b.end, text: text, confidence: conf, words: piece)) }
+        piece = []
+    }
+    for (w, l) in chosen.sorted(by: { $0.0.start < $1.0.start }) {
+        if l != lang || (piece.last.map { w.start - $0.end > 2 } ?? false) { flush(); lang = l }
+        piece.append(w)
+    }
+    flush()
+    return out
+}
 
 protocol Transcriber: AnyObject {
     var onFinal: ((Passage) -> Void)? { get set }
@@ -194,7 +247,7 @@ final class AnalyzerTranscriber: Transcriber {
 
     init(locale: Locale, terms: [String] = [], progress: ((Double) -> Void)? = nil) async throws {
         guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw LectureError.unavailable("Diese Sprache wird auf diesem iPad nicht unterstützt.") }
-        transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange])
+        transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange, .transcriptionConfidence])
         // The language model is downloaded once by the system and then works offline.
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             let poll = Task { while !Task.isCancelled { progress?(request.progress.fractionCompleted); try? await Task.sleep(nanoseconds: 300_000_000) } }
@@ -219,7 +272,15 @@ final class AnalyzerTranscriber: Transcriber {
                 for try await result in transcriber.results {
                     let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
                     if result.isFinal {
-                        if !text.isEmpty { self?.onFinal?(Passage(start: result.range.start.seconds, end: result.range.end.seconds, text: text)) }
+                        // Every word with its time and how sure the recogniser was (for lessons in two languages).
+                        var words: [Word] = []
+                        for run in result.text.runs {
+                            let piece = String(result.text[run.range].characters)
+                            guard let range = run.audioTimeRange else { if !words.isEmpty { words[words.count - 1].text += piece }; continue }
+                            words.append(Word(start: range.start.seconds, end: range.end.seconds, text: piece, confidence: run.transcriptionConfidence ?? 0.5))
+                        }
+                        let confidence = words.isEmpty ? 0.5 : words.reduce(0.0) { $0 + $1.confidence } / Double(words.count)
+                        if !text.isEmpty { self?.onFinal?(Passage(start: result.range.start.seconds, end: result.range.end.seconds, text: text, confidence: confidence, words: words)) }
                         self?.onVolatile?("")
                     } else { self?.onVolatile?(text) }
                 }
@@ -332,6 +393,8 @@ final class LectureSession {
     private var room = "near" // near | classroom | hall
     private var subject = "general"
     private var terms: [String] = []
+    private var secondLocale: String? // foreign-language lesson: also recognised in this language afterwards
+    private var secondTerms: [String] = []
     private var voice = VoiceLift(room: "near")
     private var passages: [Passage] = []
     private var markers: [Double] = []
@@ -363,7 +426,7 @@ final class LectureSession {
     func snapshot() -> [String: Any] {
         queue.sync {
             var d: [String: Any] = ["state": state, "reason": pauseReason, "duration": recorded, "volatile": volatile, "prep": prep, "progress": prepProgress, "level": level, "missedText": missedText]
-            if let id { d["id"] = id; d["startedAt"] = startedAt.timeIntervalSince1970 * 1000; d["locale"] = locale; d["room"] = room; d["subject"] = subject }
+            if let id { d["id"] = id; d["startedAt"] = startedAt.timeIntervalSince1970 * 1000; d["locale"] = locale; d["room"] = room; d["subject"] = subject; if let secondLocale { d["secondLocale"] = secondLocale } }
             d["passages"] = passages.map { ["start": $0.start, "end": $0.end, "text": $0.text] }
             d["markers"] = markers
             return d
@@ -372,19 +435,19 @@ final class LectureSession {
 
     private func changed(persist: Bool = false) {
         let snap = snapshot()
-        if persist, let id { var d = snap; d["volatile"] = nil; d["terms"] = queue.sync { terms }; LectureStore.save(d, id: id) }
+        if persist, let id { var d = snap; d["volatile"] = nil; d["terms"] = queue.sync { terms }; d["secondTerms"] = queue.sync { secondTerms }; LectureStore.save(d, id: id) }
         DispatchQueue.main.async { self.onChange?(snap) }
     }
 
     /// Recording starts at once; speech recognition (and a first-time language download)
     /// is prepared alongside. Audio recorded meanwhile is handed over as soon as it is ready.
-    func start(locale: String, room: String = "near", subject: String = "general", terms: [String] = [], live: Bool = true) async throws -> [String: Any] {
+    func start(locale: String, room: String = "near", subject: String = "general", terms: [String] = [], live: Bool = true, secondLocale: String? = nil, secondTerms: [String] = []) async throws -> [String: Any] {
         log("start(\(locale)) aufgerufen, läuft schon: \(id != nil)")
         if id != nil { return snapshot() } // already running: show it instead of failing
         guard AVAudioSession.sharedInstance().recordPermission == .granted, SFSpeechRecognizer.authorizationStatus() == .authorized else { throw LectureError.noAccess }
         let newId = "lesson-\(Int(Date().timeIntervalSince1970))"
         queue.sync {
-            id = newId; self.locale = locale; self.room = room; self.subject = subject; self.terms = terms; voice = VoiceLift(room: room); startedAt = Date(); passages = []; markers = []; volatile = ""; recorded = 0; pauseReason = ""
+            id = newId; self.locale = locale; self.room = room; self.subject = subject; self.terms = terms; self.secondLocale = secondLocale; self.secondTerms = secondTerms; voice = VoiceLift(room: room); startedAt = Date(); passages = []; markers = []; volatile = ""; recorded = 0; pauseReason = ""
             prep = live ? "loading" : "off"; prepProgress = 0; pending = []; pendingSeconds = 0; missedText = false; transcriber = nil
         }
         do { try configureAudioSession(); try startEngine() }
@@ -554,11 +617,10 @@ final class LectureSession {
         return result
     }
 
-    /// Turns a saved recording into text again (e.g. when live recognition was not possible).
-    static func transcribeSaved(id: String) async throws -> [String: Any] {
-        guard var data = LectureStore.load(id) else { throw LectureError.unavailable("Die Aufnahme wurde nicht gefunden.") }
+    /// Recognises a whole saved recording in one language.
+    static func recognize(id: String, locale: String, terms: [String]) async throws -> ([Passage], Double) {
         let file = try AVAudioFile(forReading: LectureStore.audio(id))
-        let t = try await makeTranscriber(locale: Locale(identifier: data["locale"] as? String ?? "de-DE"), terms: data["terms"] as? [String] ?? [])
+        let t = try await makeTranscriber(locale: Locale(identifier: locale), terms: terms)
         let found = PassageBox()
         t.onFinal = { p in found.add(p) }
         let format = file.processingFormat, chunk: AVAudioFrameCount = 16384
@@ -572,7 +634,21 @@ final class LectureSession {
             if t is ClassicTranscriber { try? await Task.sleep(nanoseconds: 2_000_000) }
         }
         await t.finish()
-        let passages = found.sorted()
+        return (found.sorted(), time)
+    }
+
+    /// Turns a saved recording into text again (e.g. when live recognition was not possible).
+    static func transcribeSaved(id: String) async throws -> [String: Any] {
+        guard var data = LectureStore.load(id) else { throw LectureError.unavailable("Die Aufnahme wurde nicht gefunden.") }
+        let mainLocale = data["locale"] as? String ?? "de-DE"
+        var (found, time) = try await recognize(id: id, locale: mainLocale, terms: data["terms"] as? [String] ?? [])
+        if let second = data["secondLocale"] as? String {
+            log("Zweite Sprache: \(second)")
+            if let other = try? await recognize(id: id, locale: second, terms: data["secondTerms"] as? [String] ?? []) {
+                found = mergeLanguages(found, other.0)
+            }
+        }
+        let passages = found
         data["passages"] = passages.map { ["start": $0.start, "end": $0.end, "text": $0.text] }
         data["duration"] = time
         data["state"] = "stopped"

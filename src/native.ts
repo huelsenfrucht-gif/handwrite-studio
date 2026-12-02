@@ -8,7 +8,8 @@ interface HandwriteNativePlugin {
   takeSharedImages(): Promise<{ images: string[] }>;
   recognizeDocument(options: { image: string }): Promise<{ blocks: DocBlock[] }>;
   adContext(): Promise<{ distribution: 'debug' | 'testflight' | 'appstore'; storageConsent?: boolean }>;
-  takePendingAction(): Promise<{ action?: 'new' }>;
+  takePendingAction(): Promise<{ action?: 'new' | 'record' }>;
+  teacherApp(options: { app?: string }): Promise<{ app: string }>;
 }
 
 /** The app's own Swift plugin (ios/App/App/HandwriteNativePlugin.swift). */
@@ -35,10 +36,21 @@ export async function takeSharedImages(): Promise<File[]> {
   } catch { return []; }
 }
 
-/** What a home-screen widget asked for ("new" = new blank document); taken once. */
-export async function takePendingAction(): Promise<'new' | null> {
+/** What a home-screen widget asked for ("new" = new blank document, "record" = open „Transkribieren“); taken once. */
+export async function takePendingAction(): Promise<'new' | 'record' | null> {
   if (!hasNative()) return null;
   try { return (await HandwriteNative.takePendingAction()).action ?? null; } catch { return null; }
+}
+
+/** Apps the teacher button can switch to (ids shared with ios/App/App/WidgetLinks.swift). */
+export const TEACHER_APPS = [
+  { id: 'goodnotes', label: 'Goodnotes' }, { id: 'notes', label: 'Notizen' }, { id: 'freeform', label: 'Freeform' },
+  { id: 'files', label: 'Dateien' }, { id: 'photos', label: 'Fotos' },
+] as const;
+/** Reads (no argument) or sets the app the teacher button opens. */
+export async function teacherApp(app?: string): Promise<string> {
+  if (!hasNative()) return app || 'goodnotes';
+  try { return (await HandwriteNative.teacherApp(app ? { app } : {})).app; } catch { return app || 'goodnotes'; }
 }
 
 /** iPadOS 26 document reading: paragraphs, exact lines and tables; null when not available. */

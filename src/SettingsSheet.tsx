@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Languages, ALargeSmall, AlignLeft, AlignRight, ArchiveRestore, ChevronRight, IndentIncrease, Minus, Plus, CircleHelp, FileText, Folder, HardDriveDownload, Info, Maximize2, Mail, Megaphone, PenLine, ShieldCheck, UserRound, Smartphone, Type, X } from 'lucide-react';
+import { Languages, BellRing, ALargeSmall, AlignLeft, AlignRight, ArchiveRestore, ChevronRight, IndentIncrease, Minus, Plus, CircleHelp, FileText, Folder, HardDriveDownload, Info, Maximize2, Mail, Megaphone, PenLine, ShieldCheck, UserRound, Smartphone, Type, X } from 'lucide-react';
 import { DEFAULT_LINE_START_SHIFT, NEW_MARGIN_LEFT_MM, NEW_MARGIN_RIGHT_MM, PEN_WIDTHS, defaultSettings, type Library, type Profile } from './model';
 import { isUnder16, setUnder16 } from './nativeAds';
 import { getLang, locale, setLang, t, type Lang } from './i18n';
+import { TeacherAppPicker } from './Tutorial';
 
 /** Public pages (privacy policy, support) on the website. */
 const SITE = 'https://huelsenfrucht-gif.github.io/handwrite-studio/';
@@ -24,6 +25,7 @@ export function SettingsSheet(props: {
     { id: 'st-docs', label: t('Neue Dokumente'), icon: <PenLine size={18} /> },
     { id: 'st-lib', label: t('Bibliothek'), icon: <Folder size={18} /> },
     { id: 'st-backup', label: t('Sicherung'), icon: <HardDriveDownload size={18} /> },
+    ...(native ? [{ id: 'st-teacher', label: t('Lehrer-Knopf'), icon: <BellRing size={18} /> }] : []),
     native ? { id: 'st-ads', label: t('Werbung & Datenschutz'), icon: <ShieldCheck size={18} /> } : { id: 'st-app', label: t('App'), icon: <Smartphone size={18} /> },
     { id: 'st-help', label: t('Hilfe & Rechtliches'), icon: <CircleHelp size={18} /> },
   ];
@@ -60,6 +62,10 @@ export function SettingsSheet(props: {
           <Row icon={<HardDriveDownload size={18} />} label={t('Sicherung speichern')} onClick={props.onBackup} chevron />
           <Row icon={<ArchiveRestore size={18} />} label={t('Sicherung laden')} onClick={props.onRestore} chevron />
         </Group>
+
+        {native && <Group id="st-teacher" title={t('Lehrer-Knopf')} footer={t('Der Lehrer-Knopf pausiert eine laufende Aufnahme und öffnet sofort diese App. Du findest ihn als Widget (Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“) und im Kontrollzentrum (＋ → „Steuerelement hinzufügen“).')}>
+          <TeacherAppPicker compact />
+        </Group>}
 
         {native ? <Group id="st-ads" title={t('Werbung & Datenschutz')} footer={t('Handwritten ist kostenlos und wird durch Werbung finanziert. Werbung lässt sich nicht abschalten, und die App braucht dafür eine Internetverbindung. Sie kommt beim Schreiben in Handschrift, vor einer Aufnahme, vor einer neuen Handschrift und bei Sicherungen. Unter 16 gibt es nur nicht-personalisierte Werbung und keine Tracking-Abfrage (gilt ab dem nächsten App-Start).')}>
           <Row icon={<Megaphone size={18} />} label="Werbe-Einstellungen" onClick={props.onAdPrivacy} chevron />

@@ -26,6 +26,8 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		A1B2C3D4E5F6071829304A51 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A50 /* PrivacyInfo.xcprivacy */; };
 		A1B2C3D4E5F6A7B8C9D0E1F2 /* LectureRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6B7C8D9E0F1A2 /* LectureRecorder.swift */; };
+		AE2134D8142A611115BBF683 /* TeacherButtonIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E190EDFD115AD42D44E68D /* TeacherButtonIntent.swift */; };
+		BC6184D6A62E44EBF33CF676 /* TeacherButtonIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E190EDFD115AD42D44E68D /* TeacherButtonIntent.swift */; };
 		CE94B6B477CAFC6171A917B1 /* HandwriteNativePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60312D69FFBC0CA91FCFD26 /* HandwriteNativePlugin.swift */; };
 		D3D0E4BFD3FDF5E889CCF05A /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A4CEC68F574418018BD14AF6 /* SwiftUI.framework */; };
 		E1A2B3C4D5E6F7A8B9C0D1F1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = E1A2B3C4D5E6F7A8B9C0D1F2 /* InfoPlist.strings */; };
@@ -88,6 +90,7 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A1B2C3D4E5F6071829304A50 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A4CEC68F574418018BD14AF6 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/SwiftUI.framework; sourceTree = DEVELOPER_DIR; };
+		B0E190EDFD115AD42D44E68D /* TeacherButtonIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TeacherButtonIntent.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5A6B7C8D9E0F1A2 /* LectureRecorder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LectureRecorder.swift; sourceTree = "<group>"; };
 		CC33FFCB90E1EEB052F398DD /* HandwrittenWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HandwrittenWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D60312D69FFBC0CA91FCFD26 /* HandwriteNativePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HandwriteNativePlugin.swift; sourceTree = "<group>"; };
@@ -206,6 +209,7 @@
 				D6E53A01230486B1850AE9DD /* HandwrittenWidgets.swift */,
 				1D56553A3B88625C85CBC9CD /* Info.plist */,
 				E1BA0907926968DE2B70EEFB /* Localizable.strings */,
+				B0E190EDFD115AD42D44E68D /* TeacherButtonIntent.swift */,
 			);
 			name = HandwrittenWidgets;
 			path = HandwrittenWidgets;
@@ -362,6 +366,7 @@
 				CE94B6B477CAFC6171A917B1 /* HandwriteNativePlugin.swift in Sources */,
 				A1B2C3D4E5F6A7B8C9D0E1F2 /* LectureRecorder.swift in Sources */,
 				FDC446FABFF469B8B39F25E9 /* WidgetLinks.swift in Sources */,
+				AE2134D8142A611115BBF683 /* TeacherButtonIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -370,6 +375,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				490CE6542D71255B45793653 /* HandwrittenWidgets.swift in Sources */,
+				BC6184D6A62E44EBF33CF676 /* TeacherButtonIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -629,6 +635,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 2;
@@ -683,6 +690,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 2;

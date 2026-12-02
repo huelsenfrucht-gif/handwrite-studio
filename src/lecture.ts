@@ -7,7 +7,7 @@ export type Passage = { start: number; end: number; text: string };
 export type LectureState = 'idle' | 'recording' | 'paused' | 'stopped';
 export type Lecture = {
   state: LectureState; reason?: string; id?: string; startedAt?: number; locale?: string; room?: Room; subject?: string; topic?: string;
-  duration: number; volatile?: string; passages: Passage[]; markers: number[]; hasAudio?: boolean; audioMB?: number;
+  duration: number; volatile?: string; passages: Passage[]; markers: number[]; hasAudio?: boolean; audioMB?: number; secondLocale?: string;
   /** Speech recognition: being prepared (first time: language download), ready, or not possible. */
   prep?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'off'; progress?: number; level?: number; missedText?: boolean;
 };
@@ -24,7 +24,7 @@ export type Availability = { available: boolean; engine: 'analyzer' | 'classic' 
 type Plugin = {
   availability(o: { locale: string }): Promise<Availability>;
   requestAccess(): Promise<{ microphone: boolean; speech: boolean }>;
-  start(o: { locale: string; room: Room; subject: string; terms: string[]; live?: boolean }): Promise<Lecture>;
+  start(o: { locale: string; room: Room; subject: string; terms: string[]; live?: boolean; secondLocale?: string; secondTerms?: string[] }): Promise<Lecture>;
   pause(): Promise<Lecture>;
   resume(): Promise<Lecture>;
   mark(): Promise<{ t: number }>;

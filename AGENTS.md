@@ -34,6 +34,7 @@ Eine **iPad-App** (Capacitor + React + TypeScript, Querformat), die getippten Te
 | `src/LectureSheet.tsx` | Transkribieren: Startfenster, Live-Ansicht, Ergebnis („Neu erkennen“, Tonaufnahme löschen) |
 | `src/lecture.ts` | Typen und Capacitor-Plugin-Schnittstelle `LectureRecorder` |
 | `src/LevelSheet.tsx`, `src/Training.tsx`, `src/levels.ts` | Handschrift-Einrichtung in 5 Stufen. Nach jeder Stufe geht es ins Stufenmenü, nicht ins Studio. |
+| `src/Tutorial.tsx` | Einführung beim ersten Start (`hs-tutorial-done`), auch unter Einstellungen → „So funktioniert’s“: Handschrift, Schreiben, Transkribieren, Speichern & Laden (Sicherung), Widgets & Lehrer-Knopf (mit App-Auswahl) |
 | `src/SettingsSheet.tsx` | Einstellungen (Bereichsleiste links, Sprache, Sicherung, Werbung) |
 | `src/OfflineGate.tsx` | Internet-Pflicht (Capacitor Network) |
 | `src/nativeAds.ts` | AdMob: eigene App-/Interstitial-IDs, Einwilligung, stumme Vollbild-Werbung. TestFlight-Version 1.0 ist im AdMob-Konto im Testmodus; diesen erst zur öffentlichen Freigabe deaktivieren. |
@@ -45,7 +46,7 @@ Eine **iPad-App** (Capacitor + React + TypeScript, Querformat), die getippten Te
 | `ios/App/App/*.lproj/InfoPlist.strings` | Berechtigungstexte Deutsch/Englisch |
 | `ios/App/App/HandwriteNativePlugin.swift` | Apple-Texterkennung (Vision) für Fotos von Text und Tafelbildern |
 | `ios/App/ShareExtension/` | „Teilen mit Handwritten“ aus der Fotos-App |
-| `ios/App/HandwrittenWidgets/` | Home-Bildschirm-Widgets (ab iOS 17): **Lehrer-Knopf** (rot; pausiert eine laufende Aufnahme und öffnet eine wählbare App, Auswahl über „Widget bearbeiten“) und **Neues Blatt** (öffnet ein leeres Dokument). Ein Tipp öffnet `handwritestudio://lehrer?app=…` bzw. `handwritestudio://neu`; die App verarbeitet das in `ios/App/App/WidgetLinks.swift`, „neu“ holt die Web-App über `takePendingAction` ab. |
+| `ios/App/HandwrittenWidgets/` | Home-Bildschirm-Widgets (ab iOS 17): **Lehrer-Knopf** (rot; pausiert eine laufende Aufnahme und öffnet eine wählbare App, Auswahl über „Widget bearbeiten“), **Aufnahme starten** (öffnet „Transkribieren“) und **Neues Blatt** (öffnet ein leeres Dokument); dazu der Lehrer-Knopf als Schalter im Kontrollzentrum (ab iOS 18; Aktion `TeacherButtonIntent.swift` steckt in App und Erweiterung, sonst darf das Kontrollzentrum die App nicht öffnen). Welche App der Lehrer-Knopf öffnet, wählt man in der App (Einstellungen → Lehrer-Knopf und im Tutorial; gespeichert nativ unter `hs-teacher-app`). Goodnotes hat keinen offiziellen Link: Es öffnet sich mit der Meldung „Nicht unterstützter Dateityp“, nach „OK“ ist man in Goodnotes (getestet, jeder `goodnotes://`-Pfad zeigt sie; vom Nutzer so akzeptiert). Ein Tipp öffnet `handwritestudio://lehrer?app=…`, `…://aufnahme` bzw. `…://neu`; die App verarbeitet das in `ios/App/App/WidgetLinks.swift`, „aufnahme“/„neu“ holt die Web-App über `takePendingAction` ab. |
 | `src/goodnotes.ts` | Export als .goodnotes-Datei (Schrift als bearbeitbare Stiftstriche) |
 | `site/` | Statische Website (index, datenschutz, impressum, nutzungsbedingungen, support, lizenzen) |
 | `tests/` | Vitest-Tests |
@@ -116,8 +117,8 @@ Jeder Push auf `main` startet `.github/workflows/pages.yml`: `npm ci`, `npm test
   - `templates` – eigene Papiervorlagen/Arbeitsblätter als Bilder (Data-URLs).
   - `deleted` – Löschmarken (für Abgleich), `defaults` – Voreinstellungen für neue Dokumente.
 - Sicherung = diese `Library` als `.handwrite.json`.
-- Transkripte liegen **nicht** in der Library, sondern nativ in `Documents/Lectures/<id>.json` + `<id>.m4a` (siehe `LectureStore` in Swift). Tonaufnahmen werden nach Übernehmen/Exportieren gelöscht, sonst nach 7 Tagen; der Text bleibt.
-- Kleine Vorlieben in `localStorage` (`hs-lang`, `hs-tr-locale`, `hs-tr-room`, `hs-tr-subject`, `hs-tr-live`, `hs-filter`, `hs-sort`, `hs-layout`, `hs-under16`, `hs-ad-free-until`).
+- Transkripte liegen **nicht** in der Library, sondern nativ in `Documents/Lectures/<id>.json` + `<id>.m4a` (siehe `LectureStore` in Swift). Tonaufnahmen werden beim Verlassen des Endbildschirms gelöscht, sonst nach 7 Tagen; der Text bleibt.
+- Kleine Vorlieben in `localStorage` (`hs-lang`, `hs-tr-locale`, `hs-tr-room`, `hs-tr-live`, `hs-filter`, `hs-sort`, `hs-layout`, `hs-under16`, `hs-ad-free-until`).
 
 ## Native Schnittstellen (Capacitor-Plugins)
 
@@ -130,7 +131,9 @@ Jeder Push auf `main` startet `.github/workflows/pages.yml`: `npm ci`, `npm test
 
 - **„Genau erkennen“ (Whisper large-v3 über WhisperKit) wurde entfernt:** Das große Modell brachte das iPad (M1) zum Absturz bzw. an die Speichergrenze. Die App löscht ein früher geladenes Modell beim Start (`Application Support/Whisper`). Nicht wieder einbauen, ohne es auf einem echten iPad mit langen Aufnahmen getestet zu haben. Parakeet (FluidAudio) wurde verworfen, weil es auf Deutsch keine Satzzeichen liefert.
 - **Mikrofon im Klassenraum:** Das iPad liegt mit dem Bildschirm zum Schüler; aufgenommen wird über das rückseitige Mikrofon mit Richtwirkung nach vorne, ohne System-Sprachaufbereitung (`.measurement`), Pegel per `VoiceLift`.
-- **Fachbegriffe** je Fach (`src/subjects.ts`) helfen der Erkennung, nur bei deutscher Aufnahmesprache.
+- **Fachbegriffe** je Fach (`src/subjects.ts`) helfen der Erkennung, nur bei deutscher Aufnahmesprache. Das Fach steht beim Öffnen immer auf „Allgemein“.
+- **Fremdsprachenunterricht (Englisch, Französisch, Spanisch):** Der Unterricht mischt Deutsch und die Fremdsprache. Live wird Deutsch erkannt (ohne die fremdsprachigen Fachbegriffe, die sonst deutsche Sätze „eindeutschen“). Nach dem Beenden wird die Aufnahme in beiden Sprachen erkannt und abschnittsweise die Sprache mit der höheren Erkennungssicherheit genommen (`mergeLanguages` in `LectureRecorder.swift`, nur mit SpeechAnalyzer ab iPadOS 26).
+- **Tonaufnahme:** wird nie angezeigt und gelöscht, sobald man den Endbildschirm verlässt (Speichern, Exportieren, Übernehmen, Zurück); sonst spätestens nach 7 Tagen.
 - **Arbeitsblätter:** Text steht auf der gedruckten Antwortlinie (Grundlinie unten im Feld), Tabellenzellen mittig.
 - **Übersetzung mit deutschen Schlüsseln** statt IDs, damit der Code lesbar bleibt.
 
