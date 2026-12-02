@@ -42,11 +42,18 @@ export async function takePendingAction(): Promise<'new' | 'record' | null> {
   try { return (await HandwriteNative.takePendingAction()).action ?? null; } catch { return null; }
 }
 
-/** Apps the teacher button can switch to (ids shared with ios/App/App/WidgetLinks.swift). */
+/** What the teacher button does: only pause ("none") or switch to an app (ids shared with TeacherButtonIntent.swift).
+ * The first ones are shown at once, the rest behind „Mehr“. */
 export const TEACHER_APPS = [
-  { id: 'goodnotes', label: 'Goodnotes' }, { id: 'notes', label: 'Notizen' }, { id: 'freeform', label: 'Freeform' },
-  { id: 'files', label: 'Dateien' }, { id: 'photos', label: 'Fotos' },
+  { id: 'none', label: 'Keine App' }, { id: 'goodnotes', label: 'Goodnotes' }, { id: 'notes', label: 'Notizen' },
+  { id: 'freeform', label: 'Freeform' }, { id: 'files', label: 'Dateien' },
+  { id: 'onenote', label: 'OneNote' }, { id: 'word', label: 'Word' }, { id: 'powerpoint', label: 'PowerPoint' },
+  { id: 'googledocs', label: 'Google Docs' }, { id: 'googledrive', label: 'Google Drive' }, { id: 'teams', label: 'Teams' },
+  { id: 'books', label: 'Bücher' }, { id: 'calendar', label: 'Kalender' }, { id: 'reminders', label: 'Erinnerungen' },
+  { id: 'photos', label: 'Fotos' }, { id: 'mail', label: 'Mail' }, { id: 'messages', label: 'Nachrichten' },
+  { id: 'music', label: 'Musik' }, { id: 'maps', label: 'Karten' }, { id: 'youtube', label: 'YouTube' },
 ] as const;
+export const TEACHER_APPS_SHOWN = 5;
 /** Reads (no argument) or sets the app the teacher button opens. */
 export async function teacherApp(app?: string): Promise<string> {
   if (!hasNative()) return app || 'goodnotes';

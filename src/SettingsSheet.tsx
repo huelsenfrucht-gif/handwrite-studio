@@ -63,7 +63,7 @@ export function SettingsSheet(props: {
           <Row icon={<ArchiveRestore size={18} />} label={t('Sicherung laden')} onClick={props.onRestore} chevron />
         </Group>
 
-        {native && <Group id="st-teacher" title={t('Lehrer-Knopf')} footer={t('Der Lehrer-Knopf pausiert eine laufende Aufnahme und öffnet sofort diese App. Du findest ihn als Widget (Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“) und im Kontrollzentrum (＋ → „Steuerelement hinzufügen“).')}>
+        {native && <Group id="st-teacher" title={t('Lehrer-Knopf')} footer={t('Der Lehrer-Knopf pausiert eine laufende Aufnahme und öffnet sofort die gewählte App – oder pausiert nur („Keine App“), und du bleibst, wo du bist. Du findest ihn als Widget (Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“) und im Kontrollzentrum (＋ → „Steuerelement hinzufügen“).')}>
           <TeacherAppPicker compact />
         </Group>}
 

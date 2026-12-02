@@ -12,7 +12,7 @@ struct HandwrittenWidgets: WidgetBundle {
         TeacherWidget()
         RecordWidget()
         NewNoteWidget()
-        if #available(iOS 18.0, *) { TeacherControl() }
+        if #available(iOS 18.0, *) { TeacherControl(); PauseControl() }
     }
 }
 
@@ -25,6 +25,7 @@ private extension Color {
     static let rule = Color(red: 0xe2 / 255, green: 0xdf / 255, blue: 0xd8 / 255)
     static let alarm = Color(red: 0xe5 / 255, green: 0x48 / 255, blue: 0x4d / 255)
     static let alarmLight = Color(red: 0xf0 / 255, green: 0x6a / 255, blue: 0x6e / 255)
+    static let highlight = Color(red: 0xf6 / 255, green: 0xdc / 255, blue: 0x6b / 255)
 }
 
 /// Deep black with a soft top light, like the reference widgets.
@@ -49,37 +50,42 @@ struct StaticProvider: TimelineProvider {
 
 // MARK: - Teacher button
 
-/// A teacher at the board: a standing figure with a pointer in front of a chalkboard with writing.
+/// The teacher is coming: a figure walking straight at you, glasses on, with a flashing alarm light on its head.
 struct TeacherScene: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            ZStack(alignment: .topLeading) {
-                // Board with chalk writing
-                RoundedRectangle(cornerRadius: w * 0.05, style: .continuous)
-                    .fill(Color.black.opacity(0.22))
-                    .overlay(RoundedRectangle(cornerRadius: w * 0.05, style: .continuous).stroke(.white.opacity(0.9), lineWidth: w * 0.025))
-                    .frame(width: w * 0.62, height: h * 0.52)
-                    .offset(x: w * 0.36, y: 0)
-                Text("a² + b²")
-                    .font(.system(size: w * 0.1, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .frame(width: w * 0.62, height: h * 0.3)
-                    .offset(x: w * 0.36, y: h * 0.04)
-                Capsule().fill(.white.opacity(0.55)).frame(width: w * 0.3, height: w * 0.025)
-                    .offset(x: w * 0.52, y: h * 0.36)
-                // Pointer from the hand to the board
-                Capsule().fill(.white).frame(width: w * 0.36, height: w * 0.025)
-                    .rotationEffect(.degrees(-32), anchor: .leading)
-                    .offset(x: w * 0.25, y: h * 0.47)
-                // The teacher
-                Image(systemName: "figure.stand")
+            ZStack {
+                // Light rays of the alarm
+                ForEach([-1.0, 1.0], id: \.self) { side in
+                    ForEach(0..<3, id: \.self) { i in
+                        Capsule()
+                            .fill(Color.highlight.opacity(0.95))
+                            .frame(width: w * 0.1, height: w * 0.03)
+                            .rotationEffect(.degrees(side * (Double(i) * 28 - 28)))
+                            .offset(x: side * w * 0.27, y: -h * 0.33 + CGFloat(i - 1) * h * 0.075)
+                    }
+                }
+                // Alarm light on the head
+                Image(systemName: "light.beacon.max.fill")
+                    .resizable().scaledToFit()
+                    .foregroundStyle(Color.highlight, .white)
+                    .frame(width: w * 0.3, height: h * 0.24)
+                    .offset(y: -h * 0.34)
+                    .shadow(color: Color.highlight.opacity(0.8), radius: w * 0.06)
+                // The teacher, facing you
+                Image(systemName: "person.fill")
                     .resizable().scaledToFit()
                     .foregroundStyle(.white)
-                    .frame(width: w * 0.36, height: h * 0.72)
-                    .offset(x: w * 0.0, y: h * 0.3)
+                    .frame(width: w * 0.78, height: h * 0.66)
+                    .offset(y: h * 0.2)
+                Image(systemName: "eyeglasses")
+                    .resizable().scaledToFit()
+                    .foregroundStyle(Color(red: 0.62, green: 0.1, blue: 0.14))
+                    .frame(width: w * 0.26, height: h * 0.1)
+                    .offset(y: h * 0.0)
             }
-            .frame(width: w, height: h, alignment: .topLeading)
+            .frame(width: w, height: h)
         }
     }
 }
@@ -89,7 +95,7 @@ struct TeacherWidgetView: View {
         GeometryReader { geo in
             let s = min(geo.size.width, geo.size.height)
             TeacherScene()
-                .frame(width: s * 0.74, height: s * 0.74)
+                .frame(width: s * 0.72, height: s * 0.72)
                 .shadow(color: .black.opacity(0.18), radius: s * 0.02, y: s * 0.01)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -99,14 +105,27 @@ struct TeacherWidgetView: View {
                 LinearGradient(colors: [.white.opacity(0.16), .clear], startPoint: .top, endPoint: .center)
             }
         }
-        .widgetURL(URL(string: "handwritestudio://lehrer"))
         .accessibilityLabel(Text("Lehrer-Knopf"))
+    }
+}
+
+/// The whole widget is the button. "Keine App": only pause, in the background. Otherwise pause and jump to
+/// the chosen app (iPadOS 18) or, on iPadOS 17, through Handwritten.
+struct TeacherWidgetEntryView: View {
+    var body: some View {
+        if !TeacherTarget.opensApp {
+            Button(intent: PauseRecordingIntent()) { TeacherWidgetView() }.buttonStyle(.plain)
+        } else if #available(iOS 18.0, *) {
+            Button(intent: TeacherButtonIntent()) { TeacherWidgetView() }.buttonStyle(.plain)
+        } else {
+            TeacherWidgetView().widgetURL(URL(string: "handwritestudio://lehrer"))
+        }
     }
 }
 
 struct TeacherWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "TeacherButton", provider: StaticProvider()) { _ in TeacherWidgetView() }
+        StaticConfiguration(kind: "TeacherButton", provider: StaticProvider()) { _ in TeacherWidgetEntryView() }
             .configurationDisplayName("Lehrer-Knopf")
             .description("Ein Tipp pausiert die laufende Aufnahme und öffnet sofort deine Notiz-App. Welche, stellst du in Handwritten unter Einstellungen ein.")
             .supportedFamilies([.systemSmall])
@@ -231,12 +250,27 @@ struct TeacherControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "TeacherControl") {
             ControlWidgetButton(action: TeacherButtonIntent()) {
-                Label("Lehrer-Knopf", systemImage: "person.and.background.striped.horizontal")
+                Label("Lehrer-Knopf", systemImage: "light.beacon.max.fill")
             }
             .tint(.red)
         }
         .displayName("Lehrer-Knopf")
-        .description("Pausiert die Aufnahme und öffnet sofort deine Notiz-App.")
+        .description("Pausiert die Aufnahme und springt sofort in deine Notiz-App.")
+    }
+}
+
+/// Only pauses; you stay in the app you are in.
+@available(iOS 18.0, *)
+struct PauseControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "PauseControl") {
+            ControlWidgetButton(action: PauseRecordingIntent()) {
+                Label("Aufnahme pausieren", systemImage: "pause.circle.fill")
+            }
+            .tint(.red)
+        }
+        .displayName("Aufnahme pausieren")
+        .description("Pausiert die laufende Aufnahme. Du bleibst in der App, in der du gerade bist.")
     }
 }
 

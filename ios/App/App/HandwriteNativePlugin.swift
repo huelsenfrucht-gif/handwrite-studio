@@ -3,6 +3,7 @@ import UIKit
 import Vision
 import UniformTypeIdentifiers
 import Capacitor
+import WidgetKit
 
 /// Native helpers for the web app:
 /// - Apple Vision text recognition (printed text, board photos, handwriting)
@@ -128,8 +129,13 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Which app the teacher button opens: read without "app", set with "app".
     @objc func teacherApp(_ call: CAPPluginCall) {
-        if let app = call.getString("app") { WidgetLinks.teacherApp = app }
-        call.resolve(["app": WidgetLinks.teacherApp])
+        if let app = call.getString("app") {
+            TeacherTarget.app = app
+            // The widget and the Control Center button change with the choice (pause only vs. open an app).
+            WidgetCenter.shared.reloadAllTimelines()
+            if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
+        }
+        call.resolve(["app": TeacherTarget.app])
     }
 
     // MARK: Photos from the share extension

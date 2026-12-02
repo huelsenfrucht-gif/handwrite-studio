@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Presentation, ArchiveRestore, ArrowLeft, ArrowRight, Check, CloudUpload, Download, FileText, HardDriveDownload, Mic, PenLine, Plus, Sparkles, X } from 'lucide-react';
+import { ChevronUp, MoreHorizontal, Pause, Siren, UserRound, ArchiveRestore, ArrowLeft, ArrowRight, Check, CloudUpload, Download, FileText, HardDriveDownload, Mic, PenLine, Plus, Sparkles, X } from 'lucide-react';
 import { demoGlyphs } from './demo';
 import { guideY } from './Guide';
 import { t } from './i18n';
-import { hasNative, TEACHER_APPS, teacherApp } from './native';
+import { hasNative, TEACHER_APPS, TEACHER_APPS_SHOWN, teacherApp } from './native';
 
 const DONE_KEY = 'hs-tutorial-done';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
@@ -28,13 +28,17 @@ function Hand({ text, width, zone = 22 }: { text: string; width: number; zone?: 
   </svg>;
 }
 
-/** Choice of the app the teacher button opens (also in the settings). */
+/** Choice of what the teacher button does (also in the settings): pause only, or switch to an app. */
 export function TeacherAppPicker({ compact }: { compact?: boolean }) {
   const [app, setApp] = useState('goodnotes');
-  useEffect(() => { void teacherApp().then(setApp); }, []);
+  const [more, setMore] = useState(false);
+  useEffect(() => { void teacherApp().then(a => { setApp(a); if (TEACHER_APPS.findIndex(x => x.id === a) >= TEACHER_APPS_SHOWN) setMore(true); }); }, []);
+  const list = more ? TEACHER_APPS : TEACHER_APPS.slice(0, TEACHER_APPS_SHOWN);
   return <div className={`tu-apps ${compact ? 'compact' : ''}`} role="radiogroup" aria-label={t('Lehrer-Knopf öffnet')}>
-    {TEACHER_APPS.map(a => <button key={a.id} role="radio" aria-checked={app === a.id} className={app === a.id ? 'on' : ''}
-      onClick={() => { setApp(a.id); void teacherApp(a.id); }}>{app === a.id && <Check size={15} />}{t(a.label)}</button>)}
+    {list.map(a => <button key={a.id} role="radio" aria-checked={app === a.id} className={`${app === a.id ? 'on' : ''} ${a.id === 'none' ? 'stay' : ''}`}
+      onClick={() => { setApp(a.id); void teacherApp(a.id); }}>{app === a.id ? <Check size={15} /> : a.id === 'none' ? <Pause size={14} /> : null}<span>{t(a.label)}</span></button>)}
+    <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? <ChevronUp size={16} /> : <MoreHorizontal size={16} />}<span>{more ? t('Weniger') : t('Mehr')}</span></button>
+    {app === 'none' && <p className="tu-apps-note">{t('Die Aufnahme wird nur pausiert. Du bleibst in der App, in der du gerade bist. Im Kontrollzentrum nimmst du dafür „Aufnahme pausieren“.')}</p>}
   </div>;
 }
 
@@ -56,10 +60,10 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
     { key: 'save', eyebrow: t('Wichtig'), title: t('Speichern und Laden'), text: t('Alles wird automatisch auf deinem iPad gespeichert. Aber: Löschst du die App oder bekommst ein neues iPad, ist ohne Sicherung alles weg.'),
       points: [t('Sicherung speichern: Einstellungen → Sicherung → „Sicherung speichern“. Lege die Datei in „Dateien“ oder iCloud Drive ab.'), t('Sicherung laden: Auf dem neuen iPad Einstellungen → „Sicherung laden“ und die Datei wählen.'), t('Einzelne Dokumente teilst du über „Exportieren“ als PDF oder Notizbuch-Datei.')],
       visual: <div className="tu-save"><div className="tu-file"><HardDriveDownload size={26} /><strong>Handwritten.handwrite.json</strong><small>{t('Dokumente, Ordner, Handschriften')}</small></div><div className="tu-save-row"><span><CloudUpload size={18} />{t('Speichern')}</span><span><ArchiveRestore size={18} />{t('Laden')}</span><span><Download size={18} />{t('Exportieren')}</span></div></div> },
-    ...(native ? [{ key: 'widgets', eyebrow: t('Schneller'), title: t('Widgets und Lehrer-Knopf'), text: t('Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“ → Handwritten. Den Lehrer-Knopf gibt es auch im Kontrollzentrum: oben rechts herunterwischen, ＋ → „Steuerelement hinzufügen“.'),
-      points: [t('Der Lehrer-Knopf pausiert die Aufnahme und springt sofort in deine Notiz-App. Welche, wählst du hier:')],
+    ...(native ? [{ key: 'widgets', eyebrow: t('Schneller'), title: t('Widgets und Lehrer-Knopf'), text: t('Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“ → Handwritten. Den Lehrer-Knopf gibt es auch im Kontrollzentrum: oben rechts herunterwischen, ＋ → „Steuerelement hinzufügen“ → Handwritten.'),
+      points: [t('Der Lehrer-Knopf pausiert die Aufnahme und springt sofort in deine Notiz-App – oder pausiert nur, und du bleibst, wo du bist. Das wählst du hier:')],
       extra: <TeacherAppPicker />,
-      visual: <div className="tu-widgets"><span className="tu-w red"><Presentation size={58} strokeWidth={1.6} /></span><span className="tu-w night rec"><b className="tu-w-title">{t('Aufnahme')}</b><b className="tu-w-dot" /></span><span className="tu-w paper"><b className="tu-w-plus"><Plus size={20} /></b><b className="tu-w-name">{t('Neues Blatt')}</b></span></div> } as Slide] : []),
+      visual: <div className="tu-widgets"><span className="tu-w red"><Siren size={30} strokeWidth={2} className="tu-siren" /><UserRound size={54} strokeWidth={1.8} /></span><span className="tu-w night rec"><b className="tu-w-title">{t('Aufnahme')}</b><b className="tu-w-dot" /></span><span className="tu-w paper"><b className="tu-w-plus"><Plus size={20} /></b><b className="tu-w-name">{t('Neues Blatt')}</b></span></div> } as Slide] : []),
     { key: 'go', eyebrow: t('Fertig'), title: t('Los geht’s'), text: t('Du findest diese Einführung jederzeit wieder unter Einstellungen → „So funktioniert’s“.'),
       visual: <div className="tu-paper"><Sparkles size={26} className="tu-spark" /><Hand text="Viel Spaß!" width={340} zone={28} /><span className="tu-paper-line" /></div> },
   ];
