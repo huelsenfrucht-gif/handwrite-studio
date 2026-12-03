@@ -6,6 +6,7 @@ import { adBreak } from './AdChoice';
 import { clock, LANGUAGES, LectureRecorder, lectureDocumentTitle, lectureSupported, lectureText, lectureTitle, paragraphs, ROOMS, timeOfDay, type Availability, type Lecture, type Room } from './lecture';
 import { SUBJECTS, subjectTerms } from './subjects';
 import { getLang, locale as uiLocale, t } from './i18n';
+import { forDevice } from './device';
 
 type Props = { onClose: () => void; onDocument: (title: string, text: string) => void; notify?: (s: string) => void };
 const running = (l: Lecture | null | undefined) => !!l && (l.state === 'recording' || l.state === 'paused');
@@ -99,7 +100,7 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
     let a = avail;
     if (!a?.microphone || !a?.speech) {
       const r = await LectureRecorder.requestAccess();
-      if (!r.microphone || !r.speech) throw new Error(t('Ohne Mikrofon und Spracherkennung geht es nicht. Du kannst beides in den iPad-Einstellungen unter „Handwritten“ erlauben.'));
+      if (!r.microphone || !r.speech) throw new Error(forDevice(t('Ohne Mikrofon und Spracherkennung geht es nicht. Du kannst beides in den iPad-Einstellungen unter „Handwritten“ erlauben.')));
       a = await LectureRecorder.availability({ locale }); setAvail(a);
     }
     // An ad break before the recording starts (the app is free); “Cancel” cancels the start.
@@ -172,7 +173,7 @@ function Intro(p: { liveText: boolean; setLiveText: (v: boolean) => void; avail:
         <label className="tr-field small tr-switch-row"><span>{t('Live-Text während der Aufnahme')}<small>{t('Aus spart Akku. Der Text wird dann direkt nach der Aufnahme erkannt.')}</small></span><input type="checkbox" className="st-switch" checked={p.liveText} onChange={e => p.setLiveText(e.target.checked)} /></label>
       </div>
     </details>
-    {unavailable && <p className="tr-sub">{p.avail!.reason ? t(p.avail!.reason) : t('Die Spracherkennung ist auf diesem iPad nicht verfügbar.')}</p>}
+    {unavailable && <p className="tr-sub">{p.avail!.reason ? t(p.avail!.reason) : forDevice(t('Die Spracherkennung ist auf diesem iPad nicht verfügbar.'))}</p>}
     <label className="tr-consent"><input type="checkbox" checked={p.consent} onChange={e => p.setConsent(e.target.checked)} />
       <span><strong>{t('Alle Anwesenden sind einverstanden')}</strong></span></label>
     {p.error}
@@ -240,7 +241,7 @@ function Live(p: { live: Lecture; busy: string; error: ReactNode; onBack: () => 
           <button className="tr-stop" onClick={p.onStop} disabled={!!p.busy} aria-label={t('Beenden')} title={t('Beenden')}><span /></button>
           <button className="tr-round dark" onClick={p.onMark} disabled={!!p.busy || paused} aria-label={t('Stelle als wichtig markieren')} title={t('Wichtig markieren')}><Star size={24} /></button>
         </div>
-        <span className="tr-lock">{p.busy || <><Lock size={15} />{t('Läuft auch bei gesperrtem iPad')}</>}</span>
+        <span className="tr-lock">{p.busy || <><Lock size={15} />{forDevice(t('Läuft auch bei gesperrtem iPad'))}</>}</span>
       </div>
       {p.error}
     </section>
@@ -282,7 +283,7 @@ function Review(p: { lecture: Lecture; busy: string; error: ReactNode; onTopicCh
         </section>
         {canAudio && <section className="tr-card">
           <h3>{t('Text verbessern')}</h3>
-          <p className="tr-state">{empty ? t('Noch kein Text erkannt') : t('Erkannt mit der Spracherkennung des iPads')}</p>
+          <p className="tr-state">{empty ? t('Noch kein Text erkannt') : forDevice(t('Erkannt mit der Spracherkennung des iPads'))}</p>
           <button className="tr-redo strong" onClick={p.onAudio} disabled={!!p.busy}><RotateCw size={17} /><span><strong>{t('Neu erkennen')}</strong><small>{t('Die ganze Aufnahme noch einmal erkennen, dauert nur wenige Sekunden')}</small></span></button>
         </section>}
         <details className="tr-more">

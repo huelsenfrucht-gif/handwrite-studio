@@ -78,7 +78,7 @@ function handLine(x1:number,y1:number,x2:number,y2:number,rand:()=>number):Strok
 function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
  const s=note.settings,profile=profiles.find(p=>p.id===s.profileId),rand=random(s.seed),style=profile?profileStyle(profile):null,rows=textLines(s);
  const glyphs:PlacedGlyph[]=[], missing=new Set<string>(), fallback=new Set<string>();
- const margins=textMargins(s),spacing=(s.letterSpacing||0)/100;
+ const margins=textMargins(s),spacing=(s.letterSpacing||0)/100,mess=Math.max(0,Math.min(100,s.messiness||0))/100;
  // Stufe 3: the writer's own word gap shifts the setting; someone who rarely joins letters gets no artificial joins.
  const gapFactor=wordGapFactor(profile),joins=!profile?.rhythm||profile.rhythm.joining>=.2,wordGap=s.wordSpacing*gapFactor;
  let size=s.size/100,lh=s.lineHeight,paging=true,tracking=false,curLine=0;
@@ -109,15 +109,16 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
    const sources=chars.map((c,i)=>word?.glyphs[i]||(demoGlyphs[c]||[missingGlyph])[0]);
    const width=sources.reduce((n,g)=>n+g.advance*size,0);
    if(x>indent&&x+width>right)line();
-   const v=1,scale=size*(1+(rand()-.5)*.06*v),angle=(rand()-.5)*.035*v,wordY=(rand()-.5)*Math.min(2.5,style?.baselineSpread||2.5)*v;
+   const v=1+mess*2.5,scale=size*(1+(rand()-.5)*.06*v),angle=(rand()-.5)*.035*v,wordY=(rand()-.5)*Math.min(2.5,style?.baselineSpread||2.5)*v;
    const cos=Math.cos(angle),sin=Math.sin(angle);let wordOffset=0;
    for(let i=0;i<chars.length;i++) {
      const char=chars[i],id=String(index++),glyph=sources[i],advance=glyph.advance*scale;
      let wrapped=false;if(x>indent&&x+advance>right){line();wordOffset=0;wrapped=true;}
-     const letterY=glyph.source==='pen'?0:(rand()-.5)*3*v;
+     const letterY=glyph.source==='pen'?(mess?(rand()-.5)*16*mess*size:0):(rand()-.5)*3*v;
+     const letterX=mess?(rand()-.5)*10*mess*size:0;
      const glued=i>0&&!!sources[i-1].glue,join=i>0&&!wrapped&&!glued&&joins?joinStroke(sources[i-1],glyph,sources[i-1].advance*spacing):undefined,local=join?[...glyph.strokes,join]:glyph.strokes;
      const baseline=y+80*size+wordY+letterY;
-     const strokes=local.map(stroke=>stroke.map(p=>({x:x+(p.x*cos-(p.y-80)*sin+wordOffset*(cos-1))*scale,y:baseline+((p.y-80)*cos+(p.x+wordOffset)*sin)*scale,p:p.p})));
+     const strokes=local.map(stroke=>stroke.map(p=>({x:x+letterX+(p.x*cos-(p.y-80)*sin+wordOffset*(cos-1))*scale,y:baseline+((p.y-80)*cos+(p.x+wordOffset)*sin)*scale,p:p.p})));
      const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&char!=='•';
      const unsupported=glyph===missingGlyph||(!demoGlyphs[char]&&!profile?.glyphs[char]?.length&&glyph.source==='demo'&&!profile?.words?.some(w=>w.text.includes(char)));
      if(isFallback)fallback.add(char);if(unsupported)missing.add(char);

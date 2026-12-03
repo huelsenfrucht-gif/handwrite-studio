@@ -15,8 +15,8 @@ export type Lecture = {
 export type Room = 'near' | 'classroom' | 'hall';
 export const ROOMS: { id: Room; label: string; hint: string }[] = [
   { id: 'near', label: t('Am Tisch'), hint: t('Für Gespräche direkt am iPad. Der Ton bleibt unverändert.') },
-  { id: 'classroom', label: t('Klassenzimmer'), hint: t('Hört über die Rückseite nach vorne zur Tafel, hebt die Stimme der Lehrkraft an und dämpft Geräusche direkt am iPad.') },
-  { id: 'hall', label: t('Hörsaal'), hint: t('Für große Räume: hört enger nach vorne und hebt weit entfernte Stimmen stärker an.') },
+  { id: 'classroom', label: t('Klassenzimmer'), hint: t('Hört über alle Mikrofone rundum: die Lehrkraft vorne und dich selbst. Leise, entfernte Stimmen werden angehoben.') },
+  { id: 'hall', label: t('Hörsaal'), hint: t('Für große Räume: hört rundum und hebt weit entfernte Stimmen stärker an.') },
 ];
 
 export type Availability = { available: boolean; engine: 'analyzer' | 'classic' | 'none'; reason: string; microphone: boolean; speech: boolean };

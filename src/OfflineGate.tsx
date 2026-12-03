@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { WifiOff } from 'lucide-react';
 import { t } from './i18n';
 import { useLiveRunning } from './LectureSheet';
+import { forDevice } from './device';
 
 /**
  * Handwritten is free because it shows ads, so the app needs an internet connection (Wi-Fi or
@@ -41,8 +42,8 @@ export function OfflineGate() {
     <div className="offline-card">
       <span className="offline-icon"><WifiOff size={30} strokeWidth={1.8} /></span>
       <h2 id="offline-title">{t('Keine Internetverbindung')}</h2>
-      <p id="offline-text">{t('Handwritten ist kostenlos, weil die App Werbung zeigt. Dafür braucht sie eine Internetverbindung. Verbinde das iPad mit dem WLAN oder schalte mobile Daten ein – danach geht es sofort weiter.')}</p>
-      <p className="offline-fine">{t('Deine Dokumente und Handschriften bleiben sicher auf dem iPad gespeichert.')}</p>
+      <p id="offline-text">{forDevice(t('Handwritten ist kostenlos, weil die App Werbung zeigt. Dafür braucht sie eine Internetverbindung. Verbinde das iPad mit dem WLAN oder schalte mobile Daten ein – danach geht es sofort weiter.'))}</p>
+      <p className="offline-fine">{forDevice(t('Deine Dokumente und Handschriften bleiben sicher auf dem iPad gespeichert.'))}</p>
     </div>
   </div>;
 }

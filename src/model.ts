@@ -32,7 +32,9 @@ export type Settings = { size: number; lineHeight: number; wordSpacing: number; 
   /** Mark all headings with a highlighter in this colour. */
   highlightHeadings?: boolean; highlightColor?: string;
   /** How far line starts wander to the right, like in real handwriting (0–100 %). */
-  lineStartShift?: number };
+  lineStartShift?: number;
+  /** How untidy the writing looks (0 = tidy as before, 100 = very untidy): size, tilt and height of words and letters vary more. */
+  messiness?: number };
 /** The highlighter colours of Goodnotes' standard set. */
 export const HIGHLIGHT_COLORS = ['#ffdd33', '#8be05a', '#6cc6ff', '#ff86c8', '#ffaa45'];
 export type Edit = { dx?: number; dy?: number; deleted?: boolean; color?: string; hiddenStrokes?: number[] };
@@ -52,7 +54,15 @@ export type Library = { version: 1; profiles: Profile[]; notes: Note[]; activeId
   /** Deleted item ids with deletion time, so a sync does not bring them back. */
   deleted?: Record<string, string>;
   /** Choices from the settings for every new document. */
-  defaults?: { profileId?: string; penWidth?: number; size?: number; marginLeft?: number; marginRight?: number; lineStartShift?: number } };
+  defaults?: LibraryDefaults };
+export type LibraryDefaults = { profileId?: string; penWidth?: number; size?: number; marginLeft?: number; marginRight?: number; lineStartShift?: number;
+  lineHeight?: number; wordSpacing?: number; letterSpacing?: number; messiness?: number };
+/** The settings of a document as choices for every new document ("Als Standard festlegen"). */
+export function defaultsFrom(s: Settings): LibraryDefaults {
+  const clamp = (v: number | undefined, max: number) => v === undefined ? undefined : Math.min(max, v);
+  return { profileId: s.profileId, penWidth: s.penWidth, size: s.size, lineHeight: s.lineHeight, wordSpacing: s.wordSpacing, letterSpacing: s.letterSpacing || 0,
+    marginLeft: clamp(s.marginLeft ?? DEFAULT_MARGIN_LEFT_MM, 40), marginRight: clamp(s.marginRight ?? DEFAULT_MARGIN_RIGHT_MM, 40), lineStartShift: s.lineStartShift || 0, messiness: s.messiness || 0 };
+}
 export const FOLDER_COLORS = ['#5aa9f8', '#f25c5c', '#9b2c2c', '#38b2ac', '#f6ad55', '#9f7aea', '#68d391', '#a0aec0'];
 export type PlacedGlyph = { id: string; char: string; page: number; strokes: Stroke[]; x: number; y: number; width: number; height: number; fallback: boolean; unsupported: boolean; raster?: RasterInk; hiddenByRaster?: boolean };
 export const PAGE = { width: 794, height: 1123, margin: 70 };
@@ -93,7 +103,7 @@ export function paperRules(s: Settings): Rule[] {
   if (ruleCache.size > 30) ruleCache.clear(); ruleCache.set(key, rules); return rules;
 }
 export const defaultSettings: Settings = { ...GOODNOTES_STANDARD, variation: 100, penWidth: 1.7, color: '#000000', profileId: 'demo', seed: 42 };
-export function newNote(title = t('Unbenanntes Dokument'), defaults?: Library['defaults']): Note { return { id: uid(), title, text: '', renderedText: '', settings: { ...defaultSettings, marginLeft: defaults?.marginLeft ?? NEW_MARGIN_LEFT_MM, marginRight: defaults?.marginRight ?? NEW_MARGIN_RIGHT_MM, lineStartShift: defaults?.lineStartShift ?? DEFAULT_LINE_START_SHIFT, ...(defaults?.profileId ? { profileId: defaults.profileId } : {}), ...(defaults?.penWidth ? { penWidth: defaults.penWidth } : {}), ...(defaults?.size ? { size: defaults.size } : {}) }, edits: {}, annotations: [], drawings: [], updated: new Date().toISOString() }; }
+export function newNote(title = t('Unbenanntes Dokument'), defaults?: Library['defaults']): Note { return { id: uid(), title, text: '', renderedText: '', settings: { ...defaultSettings, marginLeft: defaults?.marginLeft ?? NEW_MARGIN_LEFT_MM, marginRight: defaults?.marginRight ?? NEW_MARGIN_RIGHT_MM, lineStartShift: defaults?.lineStartShift ?? DEFAULT_LINE_START_SHIFT, ...(defaults?.profileId ? { profileId: defaults.profileId } : {}), ...(defaults?.penWidth ? { penWidth: defaults.penWidth } : {}), ...(defaults?.size ? { size: defaults.size } : {}), ...(defaults?.lineHeight ? { lineHeight: defaults.lineHeight } : {}), ...(defaults?.wordSpacing ? { wordSpacing: defaults.wordSpacing } : {}), ...(defaults?.letterSpacing ? { letterSpacing: defaults.letterSpacing } : {}), ...(defaults?.messiness ? { messiness: defaults.messiness } : {}) }, edits: {}, annotations: [], drawings: [], updated: new Date().toISOString() }; }
 export function initialLibrary(): Library {
   const note = newNote(t('Ein kleiner Anfang'));
   note.text = note.renderedText = t('Ein kleiner Anfang\n\nManchmal braucht eine gute Idee\nnur ein leeres Blatt Papier.\n\nPlatz für Gedanken, große Pläne\nund all die kleinen Dinge, die\nwir nicht vergessen möchten.\n\nMach etwas Eigenes daraus.');

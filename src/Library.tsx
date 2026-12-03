@@ -273,7 +273,7 @@ export const MiniPreview = memo(function MiniPreview({ note, profiles }: { note:
 function FolderIcon({ color }: { color: string }) {
   return <span className="hs-folder" style={{ ['--fc' as string]: color }} aria-hidden="true"><span className="hs-folder-sheet b" /><span className="hs-folder-sheet a" /><span className="hs-folder-face"><FolderClosed size={30} strokeWidth={1.6} /></span></span>;
 }
-const SidebarIcon = () => <svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="23" rx="5" /><path d="M12 1.5v23M5 7h3.5M5 11h3.5M5 15h3.5" /></svg>;
+export const SidebarIcon = () => <svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="23" rx="5" /><path d="M12 1.5v23M5 7h3.5M5 11h3.5M5 15h3.5" /></svg>;
 const EmptyIllustration = ({ star }: { star: boolean }) => <svg width="130" height="150" viewBox="0 0 130 150" aria-hidden="true"><rect x="24" y="14" width="86" height="116" rx="6" fill="#ecebe6" transform="rotate(-7 67 72)" /><rect x="20" y="16" width="86" height="116" rx="6" fill="#fff" stroke="#e2dfd8" />{[48, 64, 80, 96, 112].map(y => <path key={y} d={`M32 ${y}h62`} stroke="#e2dfd8" strokeWidth="1.5" />)}<path d="M34 44c6-8 10 4 15-2s7-6 11 0 6 1 9-3" fill="none" stroke="#1c1d21" strokeWidth="2.2" strokeLinecap="round" />{star && <path d="m104 18 4 8 9 1.3-6.5 6.3 1.5 8.9-8-4.2-8 4.2 1.5-8.9-6.5-6.3 9-1.3z" fill="#f6dc6b" stroke="#c9a52a" strokeWidth="1" />}</svg>;
 
 /** Drop-down menu that always stays inside the visible screen: shifted sideways, opened upwards when there is no room below. */

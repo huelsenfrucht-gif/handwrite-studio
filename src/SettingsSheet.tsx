@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Languages, BellRing, ALargeSmall, AlignLeft, AlignRight, ArchiveRestore, ChevronRight, IndentIncrease, Minus, Plus, CircleHelp, FileText, Folder, HardDriveDownload, Info, Maximize2, Mail, Megaphone, PenLine, ShieldCheck, UserRound, Smartphone, Type, X } from 'lucide-react';
+import { Languages, BellRing, ALargeSmall, AlignLeft, AlignRight, ArchiveRestore, ChevronRight, IndentIncrease, Minus, Plus, CircleHelp, FileText, Folder, HardDriveDownload, Info, Maximize2, Mail, Megaphone, PenLine, ShieldCheck, UserRound, Smartphone, Type, Waves, X } from 'lucide-react';
 import { DEFAULT_LINE_START_SHIFT, NEW_MARGIN_LEFT_MM, NEW_MARGIN_RIGHT_MM, PEN_WIDTHS, defaultSettings, type Library, type Profile } from './model';
 import { isUnder16, setUnder16 } from './nativeAds';
 import { getLang, locale, setLang, t, type Lang } from './i18n';
@@ -50,6 +50,7 @@ export function SettingsSheet(props: {
           <Stepper icon={<AlignRight size={18} />} label={t('Textrand rechts')} value={props.defaults.marginRight ?? NEW_MARGIN_RIGHT_MM} min={0} max={40} step={0.5} unit="mm" onChange={v => props.onDefaults({ marginRight: v })} />
           <Stepper icon={<ALargeSmall size={18} />} label={t('Schriftgröße')} value={props.defaults.size ?? defaultSettings.size} min={12} max={60} step={1} unit="px" onChange={v => props.onDefaults({ size: v })} />
           <Stepper icon={<IndentIncrease size={18} />} label={t('Zeilenanfänge versetzt')} value={props.defaults.lineStartShift ?? DEFAULT_LINE_START_SHIFT} min={0} max={100} step={5} unit="%" onChange={v => props.onDefaults({ lineStartShift: v })} />
+          <Stepper icon={<Waves size={18} />} label={t('Unordentlichkeit')} value={props.defaults.messiness ?? 0} min={0} max={100} step={10} unit="%" onChange={v => props.onDefaults({ messiness: v })} />
         </Group>
 
         <Group id="st-lib" title={t('Bibliothek')}>

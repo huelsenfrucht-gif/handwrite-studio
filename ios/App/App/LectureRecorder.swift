@@ -244,6 +244,21 @@ final class AnalyzerTranscriber: Transcriber {
     private let format: AVAudioFormat
     private var converter: AVAudioConverter?
     private var results: Task<Void, Never>?
+    /// Unfinished text by audio range. The recogniser sends it piece by piece (one range after another) and
+    /// finalises each piece later; showing only the newest piece made the live text look as if it were deleted.
+    private var pieces: [(start: Double, end: Double, text: String)] = []
+    private let piecesLock = NSLock()
+
+    private func updatePieces(start: Double, end: Double, text: String?, final: Bool) -> String {
+        piecesLock.lock(); defer { piecesLock.unlock() }
+        if final { pieces.removeAll { $0.start < end - 0.05 } }
+        else {
+            // A newer guess for a range replaces what was there from that point on.
+            pieces.removeAll { $0.end > start + 0.05 }
+            if let text, !text.isEmpty { pieces.append((start, end, text)) }
+        }
+        return pieces.map(\.text).joined(separator: " ")
+    }
 
     init(locale: Locale, terms: [String] = [], progress: ((Double) -> Void)? = nil) async throws {
         guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw LectureError.unavailable("Diese Sprache wird auf diesem iPad nicht unterstützt.") }
@@ -265,7 +280,7 @@ final class AnalyzerTranscriber: Transcriber {
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         input = continuation
         let analyzer = self.analyzer
-        Task { try? await analyzer.start(inputSequence: stream) }
+        Task { do { try await analyzer.start(inputSequence: stream) } catch { log("Spracherkennung: Start fehlgeschlagen \(error.localizedDescription)") } }
         let transcriber = self.transcriber
         results = Task { [weak self] in
             do {
@@ -281,10 +296,10 @@ final class AnalyzerTranscriber: Transcriber {
                         }
                         let confidence = words.isEmpty ? 0.5 : words.reduce(0.0) { $0 + $1.confidence } / Double(words.count)
                         if !text.isEmpty { self?.onFinal?(Passage(start: result.range.start.seconds, end: result.range.end.seconds, text: text, confidence: confidence, words: words)) }
-                        self?.onVolatile?("")
-                    } else { self?.onVolatile?(text) }
+                        if let rest = self?.updatePieces(start: result.range.start.seconds, end: result.range.end.seconds, text: nil, final: true) { self?.onVolatile?(rest) }
+                    } else if let all = self?.updatePieces(start: result.range.start.seconds, end: result.range.end.seconds, text: text, final: false) { self?.onVolatile?(all) }
                 }
-            } catch {}
+            } catch { log("Spracherkennung: Fehler \(error.localizedDescription)") }
         }
     }
 
@@ -325,6 +340,7 @@ final class ClassicTranscriber: Transcriber {
     private var task: SFSpeechRecognitionTask?
     private var requestStart = 0.0
     private var pending = 0
+    private var generation = 0
     private var drained: CheckedContinuation<Void, Never>?
 
     init(locale: Locale, terms: [String] = []) throws {
@@ -342,6 +358,8 @@ final class ClassicTranscriber: Transcriber {
         req.taskHint = .dictation
         if !terms.isEmpty { req.contextualStrings = terms }
         let offset = time
+        generation += 1
+        let mine = generation
         pending += 1
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             guard let self else { return }
@@ -350,8 +368,8 @@ final class ClassicTranscriber: Transcriber {
                 if result.isFinal {
                     let segs = result.bestTranscription.segments
                     if !text.isEmpty { self.onFinal?(Passage(start: offset + (segs.first?.timestamp ?? 0), end: offset + ((segs.last.map { $0.timestamp + $0.duration }) ?? 0), text: text)) }
-                    self.onVolatile?("")
-                } else { self.onVolatile?(text) }
+                    if mine == self.generation { self.onVolatile?("") }
+                } else if mine == self.generation { self.onVolatile?(text) }
             }
             if result?.isFinal == true || error != nil { self.done() }
         }
@@ -423,8 +441,11 @@ final class LectureSession {
                 "speech": SFSpeechRecognizer.authorizationStatus() == .authorized]
     }
 
-    func snapshot() -> [String: Any] {
-        queue.sync {
+    func snapshot() -> [String: Any] { queue.sync { snapshotLocked() } }
+
+    /// Call only on `queue`.
+    private func snapshotLocked() -> [String: Any] {
+        do {
             var d: [String: Any] = ["state": state, "reason": pauseReason, "duration": recorded, "volatile": volatile, "prep": prep, "progress": prepProgress, "level": level, "missedText": missedText]
             if let id { d["id"] = id; d["startedAt"] = startedAt.timeIntervalSince1970 * 1000; d["locale"] = locale; d["room"] = room; d["subject"] = subject; if let secondLocale { d["secondLocale"] = secondLocale } }
             d["passages"] = passages.map { ["start": $0.start, "end": $0.end, "text": $0.text] }
@@ -438,14 +459,15 @@ final class LectureSession {
     /// Tells the app about a change. The full text goes along only when it changed: the small updates several
     /// times a second (level, live words) would otherwise carry the whole lesson each time and make the app lag.
     private func changed(persist: Bool = false) {
-        let snap = snapshot()
-        if persist, let id { var d = snap; d["volatile"] = nil; d["terms"] = queue.sync { terms }; d["secondTerms"] = queue.sync { secondTerms }; LectureStore.save(d, id: id) }
-        var event = snap
-        let count = (snap["passages"] as? [Any])?.count ?? 0
-        let withText = queue.sync { () -> Bool in
-            if persist || count != sentPassages { sentPassages = count; return true }
-            return false
+        let (snap, withText, extra) = queue.sync { () -> ([String: Any], Bool, [String: Any]) in
+            let snap = snapshotLocked()
+            let count = passages.count
+            var send = false
+            if persist || count != sentPassages { sentPassages = count; send = true }
+            return (snap, send, ["terms": terms, "secondTerms": secondTerms])
         }
+        if persist, let id = snap["id"] as? String { var d = snap; d["volatile"] = nil; d.merge(extra) { $1 }; LectureStore.save(d, id: id) }
+        var event = snap
         if !withText { event["passages"] = nil }
         DispatchQueue.main.async { self.onChange?(event) }
     }
@@ -459,7 +481,7 @@ final class LectureSession {
         let newId = "lesson-\(Int(Date().timeIntervalSince1970))"
         queue.sync {
             id = newId; self.locale = locale; self.room = room; self.subject = subject; self.terms = terms; self.secondLocale = secondLocale; self.secondTerms = secondTerms; voice = VoiceLift(room: room); startedAt = Date(); passages = []; markers = []; volatile = ""; recorded = 0; pauseReason = ""
-            prep = live ? "loading" : "off"; prepProgress = 0; pending = []; pendingSeconds = 0; missedText = false; transcriber = nil
+            prep = live ? "loading" : "off"; prepProgress = 0; pending = []; pendingSeconds = 0; missedText = false; transcriber = nil; sentPassages = -1
         }
         do { try configureAudioSession(); try startEngine() }
         catch { queue.sync { id = nil; state = "idle"; prep = "idle" }; file = nil; LectureStore.remove(id: newId); throw error }
@@ -513,16 +535,15 @@ final class LectureSession {
         if far { preferRoomMicrophone(s, hall: queue.sync(execute: { room }) == "hall") }
     }
 
-    /// Far away speakers. The iPad lies in front of the student with the screen towards them, so its back
-    /// faces the board and the teacher. Listen through the rear microphone with a pickup that favours the
-    /// front of the room and damps what happens right in front of the screen (pencil taps, the student's
-    /// own movements): sub-cardioid in a classroom, cardioid in a hall (less echo). All-round as fallback.
+    /// Classroom and hall: listen all around, so the teacher and the board (behind the iPad) are heard as well as
+    /// the student and classmates in front of the screen. The built-in microphones are used together
+    /// (omnidirectional); a direction-only pickup is just the fallback. VoiceLift evens out near and far voices.
     /// Only with the built-in microphone (not when a headset or external microphone is in use).
     private func preferRoomMicrophone(_ s: AVAudioSession, hall: Bool) {
         guard s.currentRoute.inputs.first?.portType == .builtInMic, let mic = s.availableInputs?.first(where: { $0.portType == .builtInMic }) else { return }
         let sources = mic.dataSources ?? []
         log("Mikrofon: verfügbar \(sources.map { "\($0.dataSourceName) [\($0.orientation?.rawValue ?? "-")] \(($0.supportedPolarPatterns ?? []).map { $0.rawValue })" })")
-        let wanted: [AVAudioSession.PolarPattern] = hall ? [.cardioid, .subcardioid, .omnidirectional] : [.subcardioid, .cardioid, .omnidirectional]
+        let wanted: [AVAudioSession.PolarPattern] = [.omnidirectional, .subcardioid, .cardioid]
         let back = sources.first { $0.orientation == .back }
         var choice: (AVAudioSessionDataSourceDescription, AVAudioSession.PolarPattern)?
         if let back, let pattern = wanted.first(where: { back.supportedPolarPatterns?.contains($0) == true }) { choice = (back, pattern) }
@@ -590,8 +611,29 @@ final class LectureSession {
         })
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
             guard let self, self.queue.sync(execute: { self.state }) == "recording" else { return }
-            self.stopEngine(); try? self.startEngine(); self.changed()
+            log("Mikrofon: System hat umgeschaltet, starte neu")
+            self.restartEngine(attempt: 1)
         })
+    }
+
+    /// Restarts the microphone after the system changed it. Tries a few times; if it still fails, the recording
+    /// is shown as paused (with "Fortsetzen") instead of looking as if it were still recording.
+    private func restartEngine(attempt: Int) {
+        stopEngine()
+        do { try startEngine(); changed(); log("Mikrofon: läuft wieder (Versuch \(attempt))") }
+        catch {
+            log("Mikrofon: Neustart fehlgeschlagen (\(attempt)): \(error.localizedDescription)")
+            if attempt < 4 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4 * Double(attempt)) { [weak self] in
+                    guard let self, self.queue.sync(execute: { self.state }) == "recording" else { return }
+                    try? AVAudioSession.sharedInstance().setActive(true, options: [])
+                    self.restartEngine(attempt: attempt + 1)
+                }
+            } else {
+                queue.sync { state = "paused"; pauseReason = "interrupted" }
+                changed(persist: true)
+            }
+        }
     }
 
     func pause(reason: String) {

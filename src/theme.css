@@ -759,7 +759,7 @@ html:has(.view-studio),body:has(.view-studio){height:100%;overflow:hidden;oversc
 .lv-dot{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--hs-soft);color:var(--hs-muted);font-size:13px;font-weight:700}
 .lv-dot.done{background:var(--hs-navy);color:#fff}
 /* Stufe 3: Satzzeilen in natürlicher Schreibgröße statt riesiger Fläche */
-.calibration-pad.lv-line-pad{aspect-ratio:1000/124;min-height:0;height:auto}
+.calibration-pad.lv-line-pad{aspect-ratio:1000/160;min-height:0;height:auto}
 
 /* Feinschliff: letzte Reste der alten grünen Farben, einheitliche Fortschrittsbalken */
 .profile-card p{color:var(--hs-muted)}
@@ -1321,3 +1321,89 @@ button.st-row:hover,.st-details summary:hover{background:#fbfaf7}
 .tu-w-badge .tu-w-wave i:nth-child(n+3):nth-child(-n+5) { background: linear-gradient(#f06a6e, #e5484d); }
 .tu-w-name.marker { background: linear-gradient(transparent 58%, rgba(246, 220, 107, .8) 58% 92%, transparent 92%); padding: 0 3px; }
 @media (max-width: 700px) { .tu-widgets { grid-template-columns: repeat(2, 96px); } .tu-w { width: 96px; height: 96px; } }
+
+/* Settings for this document: open and easy to find, with "Als Standard festlegen" */
+.special-settings{border-color:#cfccc4;box-shadow:0 1px 2px rgba(28,29,33,.05)}
+.special-settings>summary .special-title{display:grid;gap:2px;line-height:1.2}
+.special-settings>summary .special-title small{font-size:12px;font-weight:500;color:var(--hs-muted)}
+.special-body .as-default{display:grid;gap:6px;padding-top:12px;border-top:1px solid var(--hs-line)}
+.special-body .as-default button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:10px;border:1px solid #1c1d21;background:#1c1d21;color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+.special-body .as-default button:active{transform:scale(.98)}
+.special-body .as-default small{font-size:12px;color:var(--hs-muted);text-align:center}
+
+/* Stufe 4/5: short explanation before the first pair */
+.lv-intro{padding:26px 32px 28px;display:grid;gap:18px}
+.lv-intro h3{margin:0;font-family:var(--hs-serif);font-size:24px;color:var(--hs-ink)}
+.lv-intro-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.lv-intro-steps li{display:grid;grid-template-columns:34px minmax(0,1fr) 170px;align-items:center;gap:16px;padding:14px 16px;border:1px solid var(--hs-line);border-radius:14px;background:#fff}
+.lv-intro-steps strong{display:block;font-size:15px;color:var(--hs-ink)}
+.lv-intro-steps p{margin:3px 0 0;font-size:14px;line-height:1.45;color:var(--hs-muted)}
+.lv-intro-num{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#1c1d21;color:#fff;font-weight:700;font-size:14px}
+.lv-intro-steps svg{width:170px;height:60px;background:#fffefa;border:1px solid var(--hs-line);border-radius:10px}
+.lv-intro-arrows{display:flex;gap:8px;justify-content:center}
+.lv-intro-arrows span{display:grid;place-items:center;width:44px;height:40px;border:1px solid #cfccc4;border-radius:10px;background:#fff;color:#1c1d21}
+.lv-intro .complete-actions{justify-content:flex-end}
+@media(max-width:700px){.lv-intro{padding:20px 16px}.lv-intro-steps li{grid-template-columns:30px minmax(0,1fr)}.lv-intro-steps svg,.lv-intro-arrows{grid-column:2}}
+
+/* iPhone: own handwritings only on the iPad */
+.phone-note{position:relative;width:min(460px,calc(100% - 32px));padding:30px 26px 24px;display:grid;gap:14px;text-align:left}
+.phone-note-close{position:absolute;right:14px;top:14px}
+.phone-note-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#fbf3d2;color:#1c1d21}
+.phone-note h2{margin:0;font-family:var(--hs-serif);font-size:24px;line-height:1.2;color:#1c1d21}
+.phone-note p{margin:0;font-size:15px;line-height:1.5;color:#6e6c66}
+.phone-note ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.phone-note li{display:grid;grid-template-columns:18px 1fr;gap:10px;font-size:14px;line-height:1.45;color:#1c1d21}
+.phone-note li svg{margin-top:2px}
+.phone-note .button{justify-content:center;min-height:48px}
+
+/* iPhone: Die Studio-Leiste (Handschrift, Text, Aussehen) fährt wie die Seitenleiste der Startseite nach links weg */
+.view-studio .workspace.phone-text,.view-studio .workspace.phone-sheet{grid-template-columns:minmax(0,1fr)!important;position:relative}
+.workspace.phone-text>.controls,.workspace.phone-sheet>.controls{position:absolute;top:0;bottom:0;left:0;z-index:30;width:min(360px,calc(100% - 56px));max-width:none;height:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--hs-bg);border-right:1px solid var(--hs-line);box-shadow:0 0 60px #1c1d2166;transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s}
+.workspace.phone-sheet>.controls{transform:translateX(-102%);box-shadow:none}
+.workspace.phone-text>.preview-panel,.workspace.phone-sheet>.preview-panel{grid-column:1}
+.phone-side-toggle{position:absolute;z-index:31;top:12px;display:grid;place-items:center;padding:7px 8px;border:0;border-radius:10px;background:var(--hs-side);color:#fff;transition:left .28s cubic-bezier(.2,.8,.2,1)}
+.phone-side-toggle svg{width:28px;height:22px}
+.phone-side-toggle.text{left:calc(min(360px,100% - 56px) + 8px)}
+.phone-side-toggle.sheet{left:12px;top:17px}
+.workspace.phone-sheet .canvas-toolbar{margin-left:64px}
+.workspace.phone-text .canvas-toolbar,.workspace.phone-sheet .canvas-toolbar{margin-right:12px;padding-left:8px;padding-right:8px;gap:8px}
+.workspace.phone-text .zoom-controls,.workspace.phone-sheet .zoom-controls,.workspace.phone-text .canvas-toolbar .tool-divider,.workspace.phone-sheet .canvas-toolbar .tool-divider,.workspace.phone-text .preview-footer>span,.workspace.phone-sheet .preview-footer>span{display:none}
+.workspace.phone-text .toolbar-export,.workspace.phone-sheet .toolbar-export{font-size:0;gap:0;width:40px;padding:0;justify-content:center}
+.workspace.phone-text .preview-footer,.workspace.phone-sheet .preview-footer{justify-content:center}
+@media (prefers-reduced-motion:reduce){.workspace.phone-text>.controls,.workspace.phone-sheet>.controls,.phone-side-toggle{transition:none}}
+
+/* iPhone: Einführung passt auf den schmalen Bildschirm (Bild kleiner, Text scrollt) */
+@media (max-width: 520px) {
+  .tu-sheet { grid-template-rows: 30% minmax(0, 1fr); height: 100%; border-radius: 24px; }
+  .tu-stage { padding: 12px; zoom: .62; }
+  .tu-paper { width: 340px; max-width: none; }
+  .tu-visual { min-width: 0; }
+  .tu-copy { padding: 22px 20px 16px; min-height: 0; }
+  .tu-text { min-height: 0; -webkit-overflow-scrolling: touch; }
+  .tu-text h2 { font-size: 27px; margin-bottom: 12px; }
+  .tu-text p { font-size: 15.5px; margin-bottom: 14px; }
+  .tu-apps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tu-nav { padding-top: 14px; }
+}
+
+/* iPhone: Überschrift „Dokumente“ beginnt unter dem Seitenleisten-Knopf */
+@media (max-width: 520px) {
+  .native-app .gn-main, .native-app .gn-shell.collapsed .gn-main { padding-top: calc(80px + env(safe-area-inset-top)) !important; }
+  .gn-main > .gn-head:first-child { margin-top: 0; }
+}
+
+/* Einstellungen für dieses Dokument stehen ganz oben unter „Aussehen“ */
+.sp .special-settings{margin:4px 0 14px}
+
+/* Ordnerkarten: Tipp auf die ganze Karte öffnet den Ordner (nicht nur auf das Symbol) */
+.gn-folders .gn-item{position:relative}
+.gn-folders .gn-cover-wrap{position:static;contain:none}
+.gn-folders .gn-cover{position:static}
+.gn-folders .gn-cover::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.gn-folders .gn-caption{pointer-events:none}
+.gn-folders .gn-caption .gn-menu-trigger,.gn-folders .gn-caption .gn-rename,.gn-folders .gn-menu{pointer-events:auto;position:relative;z-index:2}
+/* iPhone: Ordnerpfad oben rückt neben den Seitenleisten-Knopf */
+@media (max-width:520px){.gn-crumbs{padding-left:66px;min-height:44px;align-items:center}}
+
+/* iPhone: Fenster bleiben unter der Statusleiste und über dem Home-Balken */
+@media (max-width:520px){.tr-sheet{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)!important;margin-top:env(safe-area-inset-top)}}

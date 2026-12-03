@@ -47,10 +47,15 @@ export function nextPairs(p: Profile, count = 10) {
   return PAIRS_MORE.filter(k => !p.pairs?.[k]?.length).map((k, i) => ({ k, w: pairWeight(k) + (/[A-Z]/.test(k[0]) ? 3 : 0) - i * .01 })).sort((a, b) => b.w - a.w).slice(0, count).map(x => x.k);
 }
 
+const UNLOCK_KEY = 'hs-levels-unlocked';
+/** Stufe 4–5 are unlocked once for the whole app (all handwritings), never again per handwriting or per round. */
+export function levelsUnlocked() { try { return localStorage.getItem(UNLOCK_KEY) === '1'; } catch { return false; } }
+export function unlockLevels() { try { localStorage.setItem(UNLOCK_KEY, '1'); } catch { /* private mode: the profile flag still counts */ } }
+
 export function levels(p: Profile): LevelInfo[] {
   const l1 = Array.from(BASIC).filter(c => pen(p, c)).length, l2 = Array.from(SIGNS).filter(c => pen(p, c)).length;
   const l4 = PAIRS_CORE.filter(k => p.pairs?.[k]?.length).length, l5 = PAIRS_MORE.filter(k => p.pairs?.[k]?.length).length;
-  const base = l1 === BASIC.length, locked = !p.unlocked;
+  const base = l1 === BASIC.length, locked = !p.unlocked && !levelsUnlocked();
   return [
     { id: 1, title: t('Grundschrift'), what: t('Jeden Klein- und Großbuchstaben einmal einzeln schreiben.'), effort: t('52 Buchstaben · ca. 5 Min.'), done: base, progress: l1, total: BASIC.length, locked: false },
     { id: 2, title: t('Zahlen & Zeichen'), what: t('Ziffern, Satzzeichen, Umlaute und ß in deiner Schrift statt der Ersatzschrift.'), effort: t('{n} Zeichen · ca. 2 Min.', { n: SIGNS.length }), done: l2 === SIGNS.length, progress: l2, total: SIGNS.length, locked: false },
