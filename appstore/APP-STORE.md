@@ -126,7 +126,7 @@ handschrift,schrift,arbeitsblatt,lernzettel,schule,notizen,text,pencil,mitschrif
 • Kürzere Einführung und viele kleine Verbesserungen
 ```
 
-**Screenshots (iPad 13″):** die fünf Bilder aus `appstore/screenshots-ipad-13/` in der Reihenfolge der Nummern hochladen (2064 × 2752, hochkant – genau die geforderte Größe).
+**Screenshots (iPad 13″):** die zehn Bilder aus `appstore/screenshots-ipad-13/` in der Reihenfolge der Nummern hochladen (2064 × 2752, hochkant – genau die geforderte Größe).
 
 **App-Icon:** ist bereits in der App enthalten (`appstore/app-icon-1024.png` nur als Vorschau).
 
@@ -181,7 +181,7 @@ Bei jedem Update: in Xcode unter **App → General** die **Build-Nummer** um 1 e
 - Impressum, Datenschutzerklärung, Nutzungsbedingungen und Support-Seite mit echten Angaben
 - Datenschutz, Impressum, Nutzungsbedingungen und Hilfe in den Einstellungen verlinkt
 - Release-Archiv baut fehlerfrei
-- 5 Screenshots in Originalgröße
+- 10 Screenshots in Originalgröße
 
 
 > Fremde App-Namen (z. B. Goodnotes) gehören laut Apple-Richtlinie 2.3.7 nicht in Keywords oder Untertitel. In der Beschreibung nur als Kompatibilitätshinweis.
