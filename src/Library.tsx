@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { LiveBanner, useLiveLecture } from './LectureSheet';
+import { LiveBanner, useLiveLecture, useLiveRunning } from './LectureSheet';
 import { Camera, Check, ChevronRight, Mic, MoreHorizontal, FolderClosed, CircleHelp, CheckCheck, CornerLeftUp, Copy, FilePlus2, Files, FolderInput, FolderPlus, LayoutGrid, List, ListFilter, Palette, Pencil, PenLine, Search, Settings, Star, Trash2, X } from 'lucide-react';
 import { FOLDER_COLORS, newNote, pathData, uid, type Folder, type Library, type Note, type Profile, type Template } from './model';
 import { firstPageLayout, resolvedDrawingInk } from './engine';
@@ -24,7 +24,7 @@ export function LibraryShell(props: {
   const { view, library, update, notify } = props;
   const folders = library.folders || [];
   const [folderId, setFolderId] = useState<string | undefined>();
-  const [live] = useLiveLecture();
+  const live = useLiveRunning();
   const [filter, setFilter] = useState<Filter>(() => stored('hs-filter', 'all') as Filter);
   const [sort, setSort] = useState<Sort>(() => stored('hs-sort', 'updated') as Sort);
   const [layoutMode, setLayoutMode] = useState(() => stored('hs-layout', 'grid'));
@@ -181,7 +181,7 @@ export function LibraryShell(props: {
     </div>
     <main className="gn-main">
       {path.length > 0 && view === 'documents' && !query && <nav className="gn-crumbs" aria-label={t('Ordnerpfad')}><button data-drop="root" className={drag?.over === 'root' ? 'drop-over' : ''} onClick={() => openFolder(undefined)}>{t('Dokumente')}</button>{path.map((f, i) => <span key={f.id}><ChevronRight size={14} />{i === path.length - 1 ? <strong>{f.name}</strong> : <button data-drop={f.id} className={drag?.over === f.id ? 'drop-over' : ''} onClick={() => openFolder(f.id)}>{f.name}</button>}</span>)}</nav>}
-      {live && <LiveBanner live={live} onOpen={props.lecture} />}
+      {live && <LiveBannerSlot onOpen={props.lecture} />}
       {home ? <div className="gn-head"><h1>{t('Dokumente')}</h1>
       </div> : current && view === 'documents' && !query ? <div className="gn-folder-head" style={{ ['--fc' as string]: current.color }}>
         <span className="gn-folder-badge" aria-hidden="true"><FolderClosed size={22} strokeWidth={1.8} /></span>
@@ -302,4 +302,10 @@ function Menu({ children }: { children: ReactNode }) {
     return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, []);
   return <div ref={ref} className="gn-menu" role="menu">{children}</div>;
+}
+
+/** The live banner reads the running transcription itself, so the library does not redraw several times a second. */
+function LiveBannerSlot({ onOpen }: { onOpen: () => void }) {
+  const [live] = useLiveLecture();
+  return live ? <LiveBanner live={live} onOpen={onOpen} /> : null;
 }

@@ -35,7 +35,7 @@ let PAUSED = false;
 
 type AdMobModule = typeof import('@capacitor-community/admob');
 let mod: Promise<AdMobModule> | undefined, ready: Promise<boolean> | undefined, loading: Promise<boolean> | undefined;
-let interstitialReady = false;
+let interstitialReady = false, retries = 0;
 const load = () => (mod ??= import('@capacitor-community/admob'));
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
@@ -74,8 +74,12 @@ async function mute() {
 
 function prepareInterstitial() {
   return (loading ??= (async () => {
-    try { const { AdMob } = await load(); await AdMob.prepareInterstitial({ adId: ADMOB.interstitialId, isTesting: TESTING }); interstitialReady = true; }
-    catch (error) { interstitialReady = false; console.warn('[AdMob] Interstitial load failed', error); }
+    try { const { AdMob } = await load(); await AdMob.prepareInterstitial({ adId: ADMOB.interstitialId, isTesting: TESTING }); interstitialReady = true; retries = 0; }
+    catch (error) {
+      interstitialReady = false; console.warn('[AdMob] Interstitial load failed', error);
+      // Try again a little later (slow network, no ad at the moment), so the next action has one ready.
+      retries = Math.min(retries + 1, 5); setTimeout(() => { if (!interstitialReady && !PAUSED) void prepareInterstitial(); }, 20000 * retries);
+    }
     finally { loading = undefined; }
     return interstitialReady;
   })());
@@ -90,7 +94,8 @@ export async function showInterstitialAd(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return true;
   if (!(await initAds())) return false;
   if (PAUSED) return false;
-  if (!interstitialReady) await Promise.race([prepareInterstitial(), wait(8000)]);
+  // An ad is loaded ahead of time. If none is ready, wait only briefly: the action must not hang.
+  if (!interstitialReady) await Promise.race([prepareInterstitial(), wait(2500)]);
   if (!interstitialReady) return false;
   let handles: { remove: () => Promise<void> }[] = [];
   try {

@@ -72,32 +72,6 @@ struct TeacherButtonIntent: LiveActivityIntent {
     }
 }
 
-/// Continues a paused recording. First in the background (the recording lives in the app's process); if iPadOS
-/// does not let the microphone start from there, Handwritten comes to the front (iPadOS 26) and continues there.
-struct ResumeRecordingIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Aufnahme fortsetzen"
-    static var description = IntentDescription("Setzt die pausierte Aufnahme fort.")
-    static var isDiscoverable = false
-    @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
-    init() {}
-    func perform() async throws -> some IntentResult {
-        #if !WIDGET_EXTENSION
-        let session = LectureSession.shared
-        guard session.status == "paused" else { return .result() }
-        do { try session.resume() } catch { log("Fortsetzen im Hintergrund nicht möglich: \(error.localizedDescription)") }
-        if session.status == "paused" {
-            if #available(iOS 26.0, *) {
-                try await continueInForeground(nil, alwaysConfirm: false)
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                try? session.resume()
-            }
-        }
-        #endif
-        return .result()
-    }
-}
-
 /// Marks the current moment of a running recording as important, like the star in Handwritten.
 /// Runs in the app's process in the background, so you stay in the app you are in.
 struct MarkMomentIntent: LiveActivityIntent {
@@ -111,5 +85,17 @@ struct MarkMomentIntent: LiveActivityIntent {
         if session.status == "recording" { _ = session.mark(); log("Stelle markiert (Widget)") }
         #endif
         return .result()
+    }
+}
+
+/// Opens a new blank document (Control Center). Handwritten picks it up through its own link.
+@available(iOS 18.0, *)
+struct NewNoteIntent: AppIntent {
+    static var title: LocalizedStringResource = "Neues Blatt"
+    static var description = IntentDescription("Öffnet sofort ein neues leeres Dokument.")
+    static var isDiscoverable = false
+    init() {}
+    func perform() async throws -> some IntentResult & OpensIntent {
+        .result(opensIntent: OpenURLIntent(URL(string: "handwritestudio://neu")!))
     }
 }

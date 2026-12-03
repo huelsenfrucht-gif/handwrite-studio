@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { WifiOff } from 'lucide-react';
 import { t } from './i18n';
-import { useLiveLecture } from './LectureSheet';
+import { useLiveRunning } from './LectureSheet';
 
 /**
  * Handwritten is free because it shows ads, so the app needs an internet connection (Wi-Fi or
@@ -35,8 +35,7 @@ export function useOnline() {
 
 export function OfflineGate() {
   const online = useOnline();
-  const [live] = useLiveLecture();
-  const recording = !!live && (live.state === 'recording' || live.state === 'paused');
+  const recording = useLiveRunning();
   if (online || recording) return null;
   return <div className="offline-gate" role="alertdialog" aria-modal="true" aria-labelledby="offline-title" aria-describedby="offline-text">
     <div className="offline-card">

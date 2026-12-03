@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronUp, MoreHorizontal, Pause, Siren, UserRound, ArchiveRestore, ArrowLeft, ArrowRight, Check, CloudUpload, Download, FileText, HardDriveDownload, Mic, PenLine, Plus, Sparkles, X } from 'lucide-react';
+import { ChevronUp, MoreHorizontal, Pause, Presentation, Star, ArchiveRestore, ArrowLeft, ArrowRight, Check, CloudUpload, Download, FileText, HardDriveDownload, Mic, PenLine, Plus, Sparkles, X } from 'lucide-react';
 import { demoGlyphs } from './demo';
 import { guideY } from './Guide';
 import { t } from './i18n';
@@ -61,9 +61,14 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
       points: [t('Sicherung speichern: Einstellungen → „Sicherung speichern“, Datei in iCloud Drive ablegen.'), t('Sicherung laden: Auf dem neuen iPad Einstellungen → „Sicherung laden“ und die Datei wählen.'), t('Einzelne Dokumente teilst du über „Exportieren“ als PDF oder Notizbuch-Datei.')],
       visual: <div className="tu-save"><div className="tu-file"><HardDriveDownload size={26} /><strong>Handwritten.handwrite.json</strong><small>{t('Dokumente, Ordner, Handschriften')}</small></div><div className="tu-save-row"><span><CloudUpload size={18} />{t('Speichern')}</span><span><ArchiveRestore size={18} />{t('Laden')}</span><span><Download size={18} />{t('Exportieren')}</span></div></div> },
     ...(native ? [{ key: 'widgets', eyebrow: t('Schneller'), title: t('Widgets und Lehrer-Knopf'), text: t('Widget: Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“. Kontrollzentrum: herunterwischen → ＋ → „Steuerelement hinzufügen“.'),
-      points: [t('Mit „Fortsetzen“ (Widget oder Kontrollzentrum) läuft eine pausierte Aufnahme weiter.'), t('Der Lehrer-Knopf pausiert die Aufnahme und öffnet deine Notiz-App. Wähle sie hier:')],
+      points: [t('Mit dem Stern (Widget oder Kontrollzentrum) markierst du eine wichtige Stelle, ohne die App zu wechseln.'), t('Der Lehrer-Knopf pausiert die Aufnahme und öffnet deine Notiz-App. Wähle sie hier:')],
       extra: <TeacherAppPicker />,
-      visual: <div className="tu-widgets"><span className="tu-w red"><Siren size={30} strokeWidth={2} className="tu-siren" /><UserRound size={54} strokeWidth={1.8} /><svg className="tu-pointer" viewBox="0 0 40 60" aria-hidden="true"><path d="M30 6 L24 34" stroke="#1c1d21" strokeWidth="2.6" strokeLinecap="round" /><circle cx="30" cy="6" r="2.2" fill="#fff" /><path d="M10 52 L23 36" stroke="#fff" strokeWidth="6" strokeLinecap="round" /><circle cx="23" cy="35" r="5" fill="#fff" /></svg></span><span className="tu-w night rec"><span className="tu-w-wave">{[.35, .55, .75, .95, 1, .85, .6, .4].map((h, i) => <i key={i} style={{ height: `${h * 34}px`, animationDelay: `${i * 90}ms` }} />)}</span><b className="tu-w-rec">{t('Mitschreiben')}</b></span><span className="tu-w paper"><b className="tu-w-plus"><Plus size={20} /></b><b className="tu-w-name">{t('Neues Blatt')}</b></span></div> } as Slide] : []),
+      visual: <div className="tu-widgets">
+        <span className="tu-w paper"><b className="tu-w-badge red"><Presentation size={24} /><i className="tu-w-alert">!</i></b><b className="tu-w-name">{t('Lehrer-Knopf')}</b></span>
+        <span className="tu-w paper"><b className="tu-w-badge ink"><span className="tu-w-wave">{[.4, .65, .9, 1, .9, .65, .4].map((h, i) => <i key={i} style={{ height: `${h * 24}px`, animationDelay: `${i * 90}ms` }} />)}</span><i className="tu-w-live" /></b><b className="tu-w-name">{t('Mitschreiben')}</b></span>
+        <span className="tu-w paper"><b className="tu-w-badge yellow"><Star size={22} fill="currentColor" /></b><b className="tu-w-name marker">{t('Markieren')}</b></span>
+        <span className="tu-w paper"><b className="tu-w-badge ink"><Plus size={22} /></b><b className="tu-w-name">{t('Neues Blatt')}</b></span>
+      </div> } as Slide] : []),
     { key: 'go', eyebrow: t('Fertig'), title: t('Los geht’s'), text: t('Du findest diese Einführung jederzeit wieder unter Einstellungen → „So funktioniert’s“.'),
       visual: <div className="tu-paper"><Sparkles size={26} className="tu-spark" /><Hand text="Viel Spaß!" width={340} zone={28} /><span className="tu-paper-line" /></div> },
   ];

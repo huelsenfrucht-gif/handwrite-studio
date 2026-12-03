@@ -5,7 +5,6 @@ import UIKit
 ///   the widget and Control Center use TeacherButtonIntent / PauseRecordingIntent and never show Handwritten).
 /// - handwritestudio://neu          : open a new blank document (picked up by the web app, see takePendingAction).
 /// - handwritestudio://aufnahme     : open „Transkribieren“ (subject choice, then start).
-/// - handwritestudio://weiter       : continue a paused recording (widget on iPadOS 17–25; from 26 ResumeRecordingIntent).
 enum WidgetLinks {
     /// An action the web app still has to carry out ("new"); taken once by HandwriteNativePlugin.takePendingAction.
     static var pendingAction: String?
@@ -27,10 +26,6 @@ enum WidgetLinks {
             LectureSession.shared.pause(reason: "user")
             let app = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "app" }?.value ?? TeacherTarget.app
             if app != TeacherTarget.none, let link = TeacherTarget.schemes[app], let target = URL(string: link) { openSoon(target) }
-            return true
-        case "weiter":
-            // Handwritten is coming to the front, so the microphone may start again.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { try? LectureSession.shared.resume() }
             return true
         case "neu":
             pendingAction = "new"

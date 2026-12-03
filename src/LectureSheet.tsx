@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AlertTriangle, AudioLines, ChevronDown, ChevronLeft, ChevronRight, Download, Lock, Mic, Pause, PenLine, Play, RotateCw, Save, Star, Trash2, X } from 'lucide-react';
 import { download, safeName } from './export';
 import { adsAvailable } from './nativeAds';
@@ -16,20 +16,39 @@ const langLabel = (l?: string) => LANGUAGES.find(x => x.id === l)?.label;
 const subjectLabel = (s?: string) => s && s !== 'general' ? SUBJECTS.find(x => x.id === s)?.label : undefined;
 const shortDate = (l: Pick<Lecture, 'startedAt'>) => new Date(l.startedAt || Date.now()).toLocaleDateString(uiLocale(), { weekday: 'short', day: '2-digit', month: '2-digit' });
 
-/** The running transcription (or null), kept up to date from the native recorder. */
+/**
+ * The running transcription (or null), kept up to date from the native recorder.
+ * One shared subscription for the whole app: the recorder sends small updates several times a second
+ * (level, live words) and the full text only when it changed, so nothing else has to re-render.
+ */
+let liveNow: Lecture | null = null;
+const liveSubs = new Set<() => void>();
+let liveStarted = false;
+function setLiveNow(l: Lecture | null) {
+  if (l && !running(l)) l = null;
+  // Updates without the text keep the text that is already here (same array, so lists need not redraw).
+  if (l && !l.passages) l = { ...l, passages: liveNow && liveNow.id === l.id ? liveNow.passages : [] };
+  if (l && liveNow && liveNow.id === l.id && liveNow.passages.length === l.passages.length && liveNow.passages.at(-1)?.end === l.passages.at(-1)?.end) l = { ...l, passages: liveNow.passages };
+  if (l && liveNow && liveNow.id === l.id && liveNow.markers.length === l.markers.length) l = { ...l, markers: liveNow.markers };
+  liveNow = l;
+  liveSubs.forEach(fn => fn());
+}
+function startLive() {
+  if (liveStarted || !lectureSupported()) return;
+  liveStarted = true;
+  const read = () => { void LectureRecorder.current().then(setLiveNow).catch(() => undefined); };
+  read();
+  void LectureRecorder.addListener('change', setLiveNow);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') read(); });
+}
+const subscribeLive = (fn: () => void) => { startLive(); liveSubs.add(fn); return () => { liveSubs.delete(fn); }; };
 export function useLiveLecture() {
-  const [live, setLive] = useState<Lecture | null>(null);
-  useEffect(() => {
-    if (!lectureSupported()) return;
-    const pick = (l: Lecture) => setLive(running(l) ? l : null);
-    const read = () => { void LectureRecorder.current().then(pick).catch(() => undefined); };
-    read();
-    const sub = LectureRecorder.addListener('change', pick);
-    const wake = () => { if (document.visibilityState === 'visible') read(); };
-    document.addEventListener('visibilitychange', wake);
-    return () => { void sub.then(s => s.remove()); document.removeEventListener('visibilitychange', wake); };
-  }, []);
-  return [live, setLive] as const;
+  const live = useSyncExternalStore(subscribeLive, () => liveNow);
+  return [live, setLiveNow] as const;
+}
+/** Only whether a transcription is running: screens that need no more do not redraw on every update. */
+export function useLiveRunning() {
+  return useSyncExternalStore(subscribeLive, () => !!liveNow);
 }
 
 /** Duration that counts up smoothly between the native updates. */
@@ -174,10 +193,14 @@ function Intro(p: { liveText: boolean; setLiveText: (v: boolean) => void; avail:
 const SECOND_LANGUAGE: Record<string, string> = { english: 'en-US', french: 'fr-FR', spanish: 'es-ES' };
 
 const LIVE_BARS = 64;
+/** The finished paragraphs; drawn again only when the text changes, not on every level update. */
+const LiveParagraphs = memo(function LiveParagraphs({ items, startedAt, caret }: { items: ReturnType<typeof paragraphs>; startedAt?: number; caret: boolean }) {
+  return <>{items.map((it, i) => <div key={i} className={`tr-para ${it.marked ? 'marked' : ''}`}><time>{timeOfDay(startedAt, it.start)}</time><p>{it.text}{i === items.length - 1 && caret && <span className="tr-caret" />}</p></div>)}</>;
+});
 function Live(p: { live: Lecture; busy: string; error: ReactNode; onBack: () => void; onPause: () => void; onResume: () => void; onMark: () => void; onStop: () => void }) {
   const { live } = p, paused = live.state === 'paused', shown = useTicking(live), levels = useLevels(live, LIVE_BARS);
   const [follow, setFollow] = useState(() => stored('hs-tr-follow', '1') === '1');
-  const items = useMemo(() => paragraphs(live), [live]);
+  const items = useMemo(() => paragraphs(live), [live.passages, live.markers]);
   const scroller = useRef<HTMLElement>(null);
   useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; }, [items.length, live.volatile, follow]);
   // About 0.2 s per bar: markers from the last few seconds are shown on the timeline.
@@ -197,7 +220,7 @@ function Live(p: { live: Lecture; busy: string; error: ReactNode; onBack: () => 
         <div className="tr-doc-head"><h1>{t('Transkript')} · {shortDate(live)}</h1><span>{t('Seit')} {timeOfDay(live.startedAt, 0)}{live.markers.length ? ` · ${t('{n} markiert', { n: live.markers.length })}` : ''}</span></div>
         {!follow ? <p className="tr-hidden">{t('Der Text ist ausgeblendet. Die Aufnahme läuft weiter.')}</p>
           : !items.length && !live.volatile ? <p className="tr-hidden">{live.prep === 'off' ? t('Live-Text ist aus, um Akku zu sparen. Die Aufnahme läuft, der Text wird direkt nach dem Beenden erkannt.') : live.prep === 'loading' ? t('Der Text erscheint, sobald die Spracherkennung bereit ist. Bis dahin wird alles aufgenommen.') : t('Sobald gesprochen wird, erscheint hier der Text.')}</p>
-            : <>{items.map((it, i) => <div key={i} className={`tr-para ${it.marked ? 'marked' : ''}`}><time>{timeOfDay(live.startedAt, it.start)}</time><p>{it.text}{i === items.length - 1 && !live.volatile && !paused && <span className="tr-caret" />}</p></div>)}
+            : <><LiveParagraphs items={items} startedAt={live.startedAt} caret={!live.volatile && !paused} />
               {live.volatile && <div className="tr-para"><time>{items.length ? '' : timeOfDay(live.startedAt, live.duration)}</time><p><span className="tr-volatile">{live.volatile}</span>{!paused && <span className="tr-caret" />}</p></div>}</>}
       </div>
     </main>

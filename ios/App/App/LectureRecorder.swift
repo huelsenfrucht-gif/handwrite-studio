@@ -433,10 +433,21 @@ final class LectureSession {
         }
     }
 
+    private var sentPassages = -1
+
+    /// Tells the app about a change. The full text goes along only when it changed: the small updates several
+    /// times a second (level, live words) would otherwise carry the whole lesson each time and make the app lag.
     private func changed(persist: Bool = false) {
         let snap = snapshot()
         if persist, let id { var d = snap; d["volatile"] = nil; d["terms"] = queue.sync { terms }; d["secondTerms"] = queue.sync { secondTerms }; LectureStore.save(d, id: id) }
-        DispatchQueue.main.async { self.onChange?(snap) }
+        var event = snap
+        let count = (snap["passages"] as? [Any])?.count ?? 0
+        let withText = queue.sync { () -> Bool in
+            if persist || count != sentPassages { sentPassages = count; return true }
+            return false
+        }
+        if !withText { event["passages"] = nil }
+        DispatchQueue.main.async { self.onChange?(event) }
     }
 
     /// Recording starts at once; speech recognition (and a first-time language download)
@@ -469,7 +480,7 @@ final class LectureSession {
             log("Spracherkennung: \(t.map { String(describing: type(of: $0)) } ?? "nicht verfügbar")")
             guard let t else { queue.sync { prep = "unavailable"; pending = []; missedText = true }; changed(persist: true); return }
             t.onFinal = { [weak self] p in self?.queue.async { self?.passages.append(p) }; self?.changed(persist: true) }
-            t.onVolatile = { [weak self] text in self?.queue.async { self?.volatile = text }; self?.changed() }
+            t.onVolatile = { [weak self] text in self?.queue.async { self?.volatile = text } } // sent with the next level update (every 0.2 s)
             queue.sync {
                 for (buffer, time) in pending { t.append(buffer, at: time) }
                 pending = []; pendingSeconds = 0; transcriber = t; prep = "ready"
