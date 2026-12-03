@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+  <linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
+    <stop offset="0" stop-color="#ffe800"/><stop offset=".38" stop-color="#ff8a12"/>
+    <stop offset=".68" stop-color="#ff3f6c"/><stop offset="1" stop-color="#ff12dc"/>
+  </linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".55" r=".55">
+    <stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#fbf0f8"/><stop offset="1" stop-color="#efd2ef"/>
+  </linearGradient>
+  <linearGradient id="curl" x1="1" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9c4ea"/>
+  </linearGradient>
+  <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#ff9a1c"/><stop offset=".5" stop-color="#ff3d8a"/><stop offset="1" stop-color="#e81ee0"/>
+  </linearGradient>
+  <linearGradient id="pen" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#3a0c8c"/><stop offset=".55" stop-color="#5418d6"/><stop offset="1" stop-color="#2a0a66"/>
+  </linearGradient>
+  <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+  <filter id="halo" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<rect width="1024" height="1024" fill="url(#glow)"/>
+
+<!-- sparks -->
+<g stroke="#fff" stroke-width="44" stroke-linecap="round" opacity=".95">
+  <line x1="146" y1="186" x2="208" y2="242"/>
+  <line x1="282" y1="122" x2="292" y2="190"/>
+  <line x1="104" y1="294" x2="166" y2="304"/>
+</g>
+
+<!-- paper shadow -->
+<path d="M 240 270 L 668 236 L 860 610 L 660 860 L 250 862 Z" fill="#9a0a6e" opacity=".45" filter="url(#soft)"/>
+<!-- paper -->
+<path d="M 236 250 L 690 214 C 730 211 752 236 756 276 L 806 588 C 770 680 720 770 640 836 L 252 842 C 212 843 188 818 188 778 L 184 316 C 184 280 204 253 236 250 Z" fill="url(#paper)"/>
+<!-- page curl -->
+<path d="M 806 588 C 846 700 790 806 640 836 C 760 830 868 720 806 588 Z" fill="#a0186f" opacity=".35" filter="url(#halo)"/>
+<path d="M 806 588 C 836 700 770 800 640 836 C 700 770 742 690 806 588 Z" fill="url(#curl)" stroke="#e9c3ea" stroke-width="4" stroke-linejoin="round"/>
+<!-- text lines -->
+<g stroke="#dba6c8" stroke-width="20" stroke-linecap="round" opacity=".85">
+  <line x1="290" y1="372" x2="606" y2="336"/>
+  <line x1="266" y1="480" x2="534" y2="449"/>
+  <line x1="260" y1="580" x2="476" y2="552"/>
+</g>
+
+<!-- handwritten squiggle -->
+<path d="M 248 758 C 300 700 380 650 440 664 C 486 676 430 728 384 762 C 350 788 420 790 470 770 C 530 746 580 728 612 724" fill="none" stroke="url(#ink)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+
+<!-- pen -->
+<g transform="translate(512 664) rotate(35.5)">
+  <path d="M 0 0 L -60 -128 L -60 -500 A 60 60 0 0 1 60 -500 L 60 -128 Z" fill="none" stroke="#fff" stroke-width="30" stroke-linejoin="round" filter="url(#halo)"/>
+  <path d="M 0 0 L -60 -128 L -60 -500 A 60 60 0 0 1 60 -500 L 60 -128 Z" fill="none" stroke="#fff6c8" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M -60 -128 L -60 -500 A 60 60 0 0 1 60 -500 L 60 -128 Z" fill="url(#pen)"/>
+  <path d="M 0 0 L -60 -128 L 60 -128 Z" fill="#2c0a6e" stroke="#2c0a6e" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M -60 -128 Q 0 -112 60 -128" fill="none" stroke="#ffd23a" stroke-width="12" stroke-linecap="round"/>
+  <line x1="24" y1="-470" x2="24" y2="-300" stroke="#e7c9ff" stroke-width="22" stroke-linecap="round" opacity=".9"/>
+</g>
+</svg>

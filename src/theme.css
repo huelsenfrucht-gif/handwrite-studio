@@ -1283,3 +1283,25 @@ button.st-row:hover,.st-details summary:hover{background:#fbfaf7}
 .tu-apps.compact { background: #fff; border-radius: 14px; }
 .tu-w.red { grid-auto-flow: row; gap: 2px; align-content: center; }
 .tu-siren { color: #f6dc6b; filter: drop-shadow(0 0 8px rgba(246, 220, 107, .7)); }
+
+/* Lehrer-Knopf-Vorschau: erhobener Arm mit Zeigestock; Aufnahme-Vorschau: Tonwelle mittig, darunter „Transkribieren“ */
+.tu-pointer { position: absolute; left: 62%; top: 22%; width: 30%; height: 45%; overflow: visible; }
+.tu-w.night.rec { display: grid; place-items: center; align-content: center; gap: 12px; }
+.tu-w-wave { display: flex; align-items: center; gap: 4px; height: 36px; }
+.tu-w-wave i { width: 5px; border-radius: 999px; background: rgba(255, 255, 255, .9); animation: tu-wave 1.6s ease-in-out infinite alternate; }
+.tu-w-wave i:nth-child(n+3):nth-child(-n+6) { background: linear-gradient(#f06a6e, #e5484d); }
+.tu-w-rec { font-size: 13px; font-weight: 700; }
+
+/* Startseite: Überschrift „Dokumente“ auf Höhe von „Handwritten“ (Seitenleiste) und dem Such-Knopf */
+@media (min-width: 821px) { .gn-main > .gn-head:first-child { margin-top: -8px; } }
+
+/* Fenster (Einstellungen): gleichmäßige Ränder, ruhige Seitenleiste ohne Kleingedrucktes */
+.st-head { padding: 22px 22px 18px 28px; }
+.st-nav { padding: 18px 16px; }
+.st-scroll { padding: 18px 28px 28px; }
+.st-nav-foot { display: none; }
+.st-about { display: block; margin-top: 8px; }
+.st-footer { margin: 8px 4px 0; font-size: 12.5px; }
+
+/* Saved transcripts: subject as a quiet tag */
+.tr-saved-subject { flex: none; padding: 4px 11px; border-radius: 999px; background: #f4f3ef; border: 1px solid #e2dfd8; color: #6e6c66; font-size: 12.5px; font-weight: 600; white-space: nowrap; }

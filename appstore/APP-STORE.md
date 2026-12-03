@@ -70,7 +70,7 @@ Apple prüft Telefon und E-Mail mit einem Bestätigungscode.
 ### Preise
 Kostenlos, alle Länder (oder nur Deutschland, Österreich, Schweiz).
 
-### Version 1.0 – Texte
+### Version 1.0 / 1.0.1 – Texte
 
 **Werbetext** (170 Z., jederzeit änderbar):
 ```
@@ -91,6 +91,9 @@ Lade ein Arbeitsblatt als Foto oder PDF – auch mehrere Seiten auf einmal. Die 
 
 TEXT AUS FOTOS
 Fotografiere Tafel, Heft oder Buchseite. Der Text wird mit Absätzen, Einrückungen und Tabellen übernommen.
+
+UNTERRICHT MITSCHREIBEN
+Nimm den Unterricht auf – die App schreibt live mit, direkt auf dem iPad. Fachbegriffe je Fach helfen bei der Erkennung. Den Text kannst du danach in deiner Handschrift schreiben lassen. Mit dem Lehrer-Knopf als Widget pausierst du die Aufnahme und wechselst in deine Notiz-App.
 
 SIEHT AUS WIE VON HAND
 • Natürliche Schwankungen, versetzte Zeilenanfänge
@@ -113,7 +116,15 @@ Handwritten ist kostenlos und wird durch Werbung finanziert. KI-Antworten könne
 handschrift,schrift,arbeitsblatt,lernzettel,schule,notizen,text,pencil,mitschrift,lernen,ausfüllen
 ```
 
-**Neues in dieser Version:** `Erste Version.`
+**Neues in dieser Version:** 1.0: `Erste Version.` – 1.0.1:
+```
+• Neues App-Symbol
+• „Transkribieren“ heißt jetzt „Mitschreiben“
+• Lehrer-Knopf als Widget und im Kontrollzentrum: pausiert die Aufnahme und öffnet deine Notiz-App
+• Widgets „Aufnahme starten“ und „Neues Blatt“
+• Gespeicherte Mitschriften zeigen das Fach
+• Kürzere Einführung und viele kleine Verbesserungen
+```
 
 **Screenshots (iPad 13″):** die fünf Bilder aus `appstore/screenshots-ipad-13/` in der Reihenfolge der Nummern hochladen (2064 × 2752, hochkant – genau die geforderte Größe).
 
@@ -137,7 +148,7 @@ Alles andere (Texte, Fotos, Kontakte …): **nicht erhoben** – bleibt auf dem 
 - **Anmeldung erforderlich:** Nein
 - **Notizen für Review:**
 ```
-Die App benötigt für Werbung eine Internetverbindung; Texte, Handschriften und Aufnahmen bleiben auf dem Gerät. Keine Anmeldung. Zum Testen: „Neues Dokument“ → Text eingeben → „In Handschrift verwandeln“. Eigene Handschrift: „Handschriften“ → Namen eingeben → a–z/A–Z mit Apple Pencil schreiben. Vor dem Schreiben in Handschrift, vor dem Start einer Transkription, vor einer neuen Handschrift und beim Speichern/Laden einer Sicherung erscheint eine Vollbild-Anzeige (Interstitial), ohne Auswahl und immer stummgeschaltet, weil die App im Unterricht genutzt wird. Belohnungsvideos werden nicht verwendet.
+Die App benötigt für Werbung eine Internetverbindung; Texte, Handschriften und Aufnahmen bleiben auf dem Gerät. Keine Anmeldung. Zum Testen: „Neues Dokument“ → Text eingeben → „In Handschrift verwandeln“. Eigene Handschrift: „Handschriften“ → Namen eingeben → a–z/A–Z mit Apple Pencil schreiben. Vor dem Schreiben in Handschrift, vor dem Start einer Aufnahme („Mitschreiben“), vor einer neuen Handschrift und beim Speichern/Laden einer Sicherung erscheint eine Vollbild-Anzeige (Interstitial), ohne Auswahl und immer stummgeschaltet, weil die App im Unterricht genutzt wird. Belohnungsvideos werden nicht verwendet.
 ```
 
 ---

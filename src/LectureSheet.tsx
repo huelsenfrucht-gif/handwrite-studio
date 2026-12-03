@@ -54,7 +54,7 @@ function lastWords(l: Lecture) {
 }
 
 /**
- * „Transkribieren“: start, leave the app if you like, and get the spoken text as a
+ * „Mitschreiben“: start, leave the app if you like, and get the spoken text as a
  * document afterwards. Speech recognition runs on the iPad; nothing is uploaded.
  */
 export function LectureSheet({ onClose, onDocument, notify }: Props) {
@@ -112,7 +112,7 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
   // Leaving the end screen keeps the text; the recording is no longer needed and is deleted right away.
   const exported = useRef<string | null>(null);
   const dropAudio = async (l: Lecture) => { if (l.id && l.hasAudio !== false) await LectureRecorder.remove({ id: l.id, audioOnly: true }).catch(() => undefined); };
-  const keep = () => { void run(t('Wird gespeichert …'), async () => { if (review) { await persistTopic(review); await dropAudio(review); } exported.current = null; onClose(); notify?.(t('Transkript gespeichert. Du findest es unter „Transkribieren“.')); }); };
+  const keep = () => { void run(t('Wird gespeichert …'), async () => { if (review) { await persistTopic(review); await dropAudio(review); } exported.current = null; onClose(); notify?.(t('Transkript gespeichert. Du findest es unter „Mitschreiben“.')); }); };
   const fromAudio = (l: Lecture) => run(t('Wird neu erkannt …'), async () => { if (l.id && l.hasAudio !== false) { await persistTopic(l); setReview(await LectureRecorder.transcribeAudio({ id: l.id })); } });
 
   const err = error && <p className="tr-error" role="alert"><AlertTriangle size={16} />{error}</p>;
@@ -123,7 +123,7 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
 
   return <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section className="modal lv-sheet tr-sheet" role="dialog" aria-modal="true" aria-labelledby="tr-title">
-      {!native ? <><header className="lv-head"><div><span className="lv-eyebrow">{t('Transkribieren')}</span><h2 id="tr-title">{t('Neues Transkript')}</h2></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={20} /></button></header><div className="tr-body"><p className="tr-sub">{t('Transkribieren ist in der iPad-App verfügbar.')}</p></div></>
+      {!native ? <><header className="lv-head"><div><span className="lv-eyebrow">{t('Mitschreiben')}</span><h2 id="tr-title">{t('Neues Transkript')}</h2></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={20} /></button></header><div className="tr-body"><p className="tr-sub">{t('Mitschreiben ist in der iPad-App verfügbar.')}</p></div></>
         : <Intro liveText={liveText} setLiveText={setLiveText} avail={avail} locale={locale} setLocale={setLocale} room={room} setRoom={setRoom} subject={subject} setSubject={setSubject} consent={consent} setConsent={setConsent} busy={busy} onStart={start} onCancel={onClose} saved={saved} onOpen={setReview} onDelete={discard} error={err} />}
       {!native && err}
     </section>
@@ -155,15 +155,15 @@ function Intro(p: { liveText: boolean; setLiveText: (v: boolean) => void; avail:
     </details>
     {unavailable && <p className="tr-sub">{p.avail!.reason ? t(p.avail!.reason) : t('Die Spracherkennung ist auf diesem iPad nicht verfügbar.')}</p>}
     <label className="tr-consent"><input type="checkbox" checked={p.consent} onChange={e => p.setConsent(e.target.checked)} />
-      <span><strong>{t('Alle Anwesenden sind einverstanden')}</strong><small>{t('Niemand darf heimlich aufgenommen werden (§ 201 StGB).')}</small></span></label>
+      <span><strong>{t('Alle Anwesenden sind einverstanden')}</strong></span></label>
     {p.error}
     <button className="tr-start big" disabled={!p.consent || !!p.busy || !!unavailable} onClick={p.onStart}><span className="tr-rec-dot" aria-hidden="true" />{p.busy || t('Aufnahme starten')}</button>
-    <p className="tr-tip">{t('Leg das iPad einfach vor dich auf den Tisch. Es hört über die Rückseite nach vorne zur Tafel.')}</p>
     {p.saved.length > 0 && <details className="tr-more">
       <summary><span>{t('Gespeicherte Transkripte')}</span><small>{p.saved.length}</small><ChevronDown size={18} /></summary>
       <div className="tr-saved">{p.saved.map(l => <div key={l.id} className="tr-saved-row">
         <span className="tr-saved-icon"><AudioLines size={16} /></span>
         <button onClick={() => p.onOpen(l)}><strong>{l.topic?.trim() || lectureTitle(l)}</strong><small>{l.topic?.trim() ? `${lectureTitle(l)} · ` : ''}{clock(l.duration)} · {l.passages.length ? (paragraphs(l).length === 1 ? t('1 Absatz') : t('{n} Absätze', { n: paragraphs(l).length })) : t('noch kein Text')}</small></button>
+        <span className="tr-saved-subject">{subjectLabel(l.subject) || t('Allgemein')}</span>
         <button className="tr-round small" aria-label={t('Transkript löschen')} onClick={() => p.onDelete(l)}><Trash2 size={16} /></button>
       </div>)}</div>
     </details>}
@@ -194,7 +194,7 @@ function Live(p: { live: Lecture; busy: string; error: ReactNode; onBack: () => 
     </header>
     <main className="tr-text" ref={scroller}>
       <div className="tr-doc">
-        <div className="tr-doc-head"><h1>{t('Transkript')} · {shortDate(live)}</h1><span>{t('Seit')} {timeOfDay(live.startedAt, 0)}{live.markers.length ? ` · ${live.markers.length} markiert` : ''}</span></div>
+        <div className="tr-doc-head"><h1>{t('Transkript')} · {shortDate(live)}</h1><span>{t('Seit')} {timeOfDay(live.startedAt, 0)}{live.markers.length ? ` · ${t('{n} markiert', { n: live.markers.length })}` : ''}</span></div>
         {!follow ? <p className="tr-hidden">{t('Der Text ist ausgeblendet. Die Aufnahme läuft weiter.')}</p>
           : !items.length && !live.volatile ? <p className="tr-hidden">{live.prep === 'off' ? t('Live-Text ist aus, um Akku zu sparen. Die Aufnahme läuft, der Text wird direkt nach dem Beenden erkannt.') : live.prep === 'loading' ? t('Der Text erscheint, sobald die Spracherkennung bereit ist. Bis dahin wird alles aufgenommen.') : t('Sobald gesprochen wird, erscheint hier der Text.')}</p>
             : <>{items.map((it, i) => <div key={i} className={`tr-para ${it.marked ? 'marked' : ''}`}><time>{timeOfDay(live.startedAt, it.start)}</time><p>{it.text}{i === items.length - 1 && !live.volatile && !paused && <span className="tr-caret" />}</p></div>)}

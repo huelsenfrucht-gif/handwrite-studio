@@ -26,6 +26,9 @@ enum TeacherTarget {
     }
     static var url: URL? { schemes[app].flatMap(URL.init(string:)) }
     static var opensApp: Bool { app != none }
+    /// Apps that iPadOS refuses to open straight from a widget or Control Center (tested: Goodnotes).
+    /// Handwritten opens them itself, right after pausing (it flashes up for a moment).
+    static let viaHandwritten: Set<String> = ["goodnotes"]
 }
 
 /// Pauses a running recording without bringing Handwritten to the front: a LiveActivityIntent runs in the
@@ -44,17 +47,69 @@ struct PauseRecordingIntent: LiveActivityIntent {
 }
 
 /// Pauses the recording (in the app's process, without showing Handwritten) and opens the chosen app.
+/// Handwritten itself never comes to the front, also not for Goodnotes.
 @available(iOS 18.0, *)
 struct TeacherButtonIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Lehrer-Knopf"
     static var description = IntentDescription("Pausiert die Aufnahme und öffnet sofort deine Notiz-App.")
     static var isDiscoverable = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
     init() {}
     func perform() async throws -> some IntentResult & OpensIntent {
+        // Older iPadOS: open the app directly (for "Keine App": Handwritten itself).
+        var link = TeacherTarget.url ?? URL(string: "handwritestudio://lehrer")!
         #if !WIDGET_EXTENSION
         LectureSession.shared.pause(reason: "user")
+        if #available(iOS 26.0, *), TeacherTarget.viaHandwritten.contains(TeacherTarget.app) {
+            // Goodnotes: Handwritten comes to the front and opens it at once.
+            try await continueInForeground(nil, alwaysConfirm: false)
+            if let target = TeacherTarget.url { await MainActor.run { WidgetLinks.openSoon(target) } }
+            link = URL(string: "handwritestudio://lehrer?app=none")!
+        }
         #endif
-        // "Keine App" chosen: open Handwritten itself (the Control Center button cannot stay put; "Aufnahme pausieren" can).
-        return .result(opensIntent: OpenURLIntent(TeacherTarget.url ?? URL(string: "handwritestudio://lehrer")!))
+        return .result(opensIntent: OpenURLIntent(link))
+    }
+}
+
+/// Continues a paused recording. First in the background (the recording lives in the app's process); if iPadOS
+/// does not let the microphone start from there, Handwritten comes to the front (iPadOS 26) and continues there.
+struct ResumeRecordingIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Aufnahme fortsetzen"
+    static var description = IntentDescription("Setzt die pausierte Aufnahme fort.")
+    static var isDiscoverable = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    init() {}
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET_EXTENSION
+        let session = LectureSession.shared
+        guard session.status == "paused" else { return .result() }
+        do { try session.resume() } catch { log("Fortsetzen im Hintergrund nicht möglich: \(error.localizedDescription)") }
+        if session.status == "paused" {
+            if #available(iOS 26.0, *) {
+                try await continueInForeground(nil, alwaysConfirm: false)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                try? session.resume()
+            }
+        }
+        #endif
+        return .result()
+    }
+}
+
+/// Marks the current moment of a running recording as important, like the star in Handwritten.
+/// Runs in the app's process in the background, so you stay in the app you are in.
+struct MarkMomentIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Stelle markieren"
+    static var description = IntentDescription("Markiert die aktuelle Stelle der laufenden Aufnahme als wichtig.")
+    static var isDiscoverable = false
+    init() {}
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET_EXTENSION
+        let session = LectureSession.shared
+        if session.status == "recording" { _ = session.mark(); log("Stelle markiert (Widget)") }
+        #endif
+        return .result()
     }
 }

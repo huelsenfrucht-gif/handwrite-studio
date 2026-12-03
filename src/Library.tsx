@@ -160,7 +160,7 @@ export function LibraryShell(props: {
         <button data-drop="root" className={`${view === 'documents' && !searching && !folderId ? 'active' : ''} ${drag?.over === 'root' ? 'drop-over' : ''}`} onClick={() => { props.setView('documents'); openFolder(undefined); }}><Files size={20} strokeWidth={1.7} />{t('Alle Dokumente')}<span className="gn-count">{library.notes.length}</span></button>
         <button className={view === 'favorites' ? 'active' : ''} onClick={() => { props.setView('favorites'); setQuery(''); setSearching(false); }}><Star size={20} strokeWidth={1.7} />{t('Favoriten')}</button>
         <button className={view === 'profiles' ? 'active' : ''} onClick={() => props.setView('profiles')}><span className="gn-hand">Aa</span>{t('Meine Handschrift')}</button>
-        <button onClick={() => props.lecture()}><Mic size={20} strokeWidth={1.7} />{t('Transkribieren')}{live && <span className="gn-live-dot" aria-label={t('läuft')} />}</button>
+        <button onClick={() => props.lecture()}><Mic size={20} strokeWidth={1.7} />{t('Mitschreiben')}{live && <span className="gn-live-dot" aria-label={t('läuft')} />}</button>
       </nav>
       <div className="gn-side-label">{t('Ordner')}</div>
       <nav className="gn-folder-nav" onClick={() => { if (narrow()) setCollapsed(true); }}>
@@ -193,7 +193,7 @@ export function LibraryShell(props: {
         <button className="gn-folder-del" aria-label={t('Ordner löschen')} title={t('Ordner löschen')} onClick={() => remove({ kind: 'folder', folder: current, updated: current.updated, name: current.name })}><Trash2 size={18} /></button>
       </div> : <h1>{title}</h1>}
       {home && <div className="gn-quick">
-        {!live && <button onClick={() => props.lecture()}><Mic size={18} strokeWidth={1.8} /><span>{t('Transkribieren')}</span></button>}
+        {!live && <button onClick={() => props.lecture()}><Mic size={18} strokeWidth={1.8} /><span>{t('Mitschreiben')}</span></button>}
         <button onClick={() => props.photoImport()}><Camera size={18} strokeWidth={1.8} /><span>{t('Aus Foto')}</span><span className="exp-badge">{t('Experimentell')}</span></button>
         <button onClick={() => props.setView('profiles')}><span className="gn-hand">Aa</span><span>{t('Handschrift üben')}</span></button>
       </div>}

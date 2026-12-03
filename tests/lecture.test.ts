@@ -39,7 +39,7 @@ describe('lesson transcript', () => {
   });
   it('asks for everyone’s consent before recording and never records secretly', () => {
     const ui = readFileSync('src/LectureSheet.tsx', 'utf8');
-    expect(ui).toContain('§ 201 StGB'); expect(ui).toMatch(/disabled=\{!p\.consent/);
+    expect(ui).toContain('Alle Anwesenden sind einverstanden'); expect(ui).toMatch(/disabled=\{!p\.consent/);
     const plist = readFileSync('ios/App/App/Info.plist', 'utf8');
     expect(plist).toContain('NSMicrophoneUsageDescription'); expect(plist).toContain('NSSpeechRecognitionUsageDescription');
     expect(plist).toMatch(/UIBackgroundModes<\/key>\s*<array>\s*<string>audio<\/string>/);

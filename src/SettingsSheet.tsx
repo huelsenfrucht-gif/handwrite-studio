@@ -39,11 +39,11 @@ export function SettingsSheet(props: {
       <nav className="st-nav" aria-label={t('Bereiche')}>{sections.map(sec => <button key={sec.id} className={active === sec.id ? 'on' : ''} onClick={() => jump(sec.id)}>{sec.icon}{sec.label}</button>)}
         <p className="st-nav-foot">{saved ? t('Alles gespeichert') : t('Nicht gespeichert')}<br />Handwritten 1.0<br />{t('Ein Service der pvh debt capital advisory GmbH')}</p></nav>
       <div className="st-scroll" ref={scroller} onScroll={onScroll}>
-        <Group id="st-lang" title={t('Sprache')} footer={t('Die App startet dafür kurz neu. Deine Dokumente bleiben unverändert.')}>
+        <Group id="st-lang" title={t('Sprache')} footer={t('Die App startet kurz neu.')}>
           <label className="st-row st-select"><span className="st-icon"><Languages size={18} /></span><span className="st-label">{t('Sprache der App')}</span><select value={getLang()} onChange={e => { setLang(e.target.value as Lang); location.reload(); }}><option value="de">Deutsch</option><option value="en">English</option></select></label>
         </Group>
 
-        <Group id="st-docs" title={t('Neue Dokumente')} footer={t('Gilt für jedes neue Dokument. Im Studio kannst du alles pro Dokument unter „Spezielle Einstellungen“ ändern.')}>
+        <Group id="st-docs" title={t('Neue Dokumente')} footer={t('Gilt für neue Dokumente.')}>
           <label className="st-row st-select"><span className="st-icon"><Type size={18} /></span><span className="st-label">{t('Standardschrift')}</span><select value={props.defaults.profileId && props.profiles.some(p => p.id === props.defaults.profileId) ? props.defaults.profileId : 'demo'} onChange={e => props.onDefaults({ profileId: e.target.value })}><option value="demo">{t('Studio-Schrift · Demo')}</option>{props.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="st-row st-select"><span className="st-icon"><PenLine size={18} /></span><span className="st-label">{t('Stiftstärke')}</span><select value={props.defaults.penWidth ?? 1.7} onChange={e => props.onDefaults({ penWidth: +e.target.value })}>{PEN_WIDTHS.map(v => <option key={v} value={v}>{v.toLocaleString(locale())} px</option>)}</select></label>
           <Stepper icon={<AlignLeft size={18} />} label={t('Textrand links')} value={props.defaults.marginLeft ?? NEW_MARGIN_LEFT_MM} min={0} max={40} step={0.5} unit="mm" onChange={v => props.onDefaults({ marginLeft: v })} />
@@ -58,16 +58,16 @@ export function SettingsSheet(props: {
           <Row icon={<Type size={18} />} label={t('Handschriften')} detail={String(props.counts.profiles)} onClick={props.onProfiles} chevron />
         </Group>
 
-        <Group id="st-backup" title={t('Sicherung')} footer={t('Eine Datei mit Dokumenten, Ordnern, Handschriften und Vorlagen.')}>
+        <Group id="st-backup" title={t('Sicherung')} footer={t('Alles in einer Datei.')}>
           <Row icon={<HardDriveDownload size={18} />} label={t('Sicherung speichern')} onClick={props.onBackup} chevron />
           <Row icon={<ArchiveRestore size={18} />} label={t('Sicherung laden')} onClick={props.onRestore} chevron />
         </Group>
 
-        {native && <Group id="st-teacher" title={t('Lehrer-Knopf')} footer={t('Der Lehrer-Knopf pausiert eine laufende Aufnahme und öffnet sofort die gewählte App – oder pausiert nur („Keine App“), und du bleibst, wo du bist. Du findest ihn als Widget (Home-Bildschirm gedrückt halten → „Bearbeiten“ → „Widget hinzufügen“) und im Kontrollzentrum (＋ → „Steuerelement hinzufügen“).')}>
+        {native && <Group id="st-teacher" title={t('Lehrer-Knopf')} footer={t('Als Widget und im Kontrollzentrum.')}>
           <TeacherAppPicker compact />
         </Group>}
 
-        {native ? <Group id="st-ads" title={t('Werbung & Datenschutz')} footer={t('Handwritten ist kostenlos und wird durch Werbung finanziert. Werbung lässt sich nicht abschalten, und die App braucht dafür eine Internetverbindung. Sie kommt beim Schreiben in Handschrift, vor einer Aufnahme, vor einer neuen Handschrift und bei Sicherungen. Unter 16 gibt es nur nicht-personalisierte Werbung und keine Tracking-Abfrage (gilt ab dem nächsten App-Start).')}>
+        {native ? <Group id="st-ads" title={t('Werbung & Datenschutz')} footer={t('Kostenlos dank Werbung. Unter 16 nur ohne Personalisierung.')}>
           <Row icon={<Megaphone size={18} />} label="Werbe-Einstellungen" onClick={props.onAdPrivacy} chevron />
           <label className="st-row st-select"><span className="st-icon"><UserRound size={18} /></span><span className="st-label">{t('Ich bin unter 16')}</span><input type="checkbox" className="st-switch" checked={minor} onChange={e => { setUnder16(e.target.checked); setMinor(e.target.checked); }} /></label>
           <Row icon={<ShieldCheck size={18} />} label={t('Datenschutzerklärung')} onClick={() => window.open(`${SITE}datenschutz.html`, '_blank')} chevron />

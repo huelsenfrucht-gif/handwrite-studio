@@ -11,8 +11,10 @@ struct HandwrittenWidgets: WidgetBundle {
     var body: some Widget {
         TeacherWidget()
         RecordWidget()
+        ResumeWidget()
+        MarkWidget()
         NewNoteWidget()
-        if #available(iOS 18.0, *) { TeacherControl(); PauseControl() }
+        if #available(iOS 18.0, *) { TeacherControl(); PauseControl(); ResumeControl(); MarkControl() }
     }
 }
 
@@ -50,7 +52,7 @@ struct StaticProvider: TimelineProvider {
 
 // MARK: - Teacher button
 
-/// The teacher is coming: a figure walking straight at you, glasses on, with a flashing alarm light on its head.
+/// The teacher is coming: a figure facing you, glasses on, pointer stick raised, a flashing alarm light on its head.
 struct TeacherScene: View {
     var body: some View {
         GeometryReader { geo in
@@ -73,6 +75,8 @@ struct TeacherScene: View {
                     .frame(width: w * 0.3, height: h * 0.24)
                     .offset(y: -h * 0.34)
                     .shadow(color: Color.highlight.opacity(0.8), radius: w * 0.06)
+                // Raised arm with a pointer stick: clearly a teacher
+                PointerArm().frame(width: w, height: h)
                 // The teacher, facing you
                 Image(systemName: "person.fill")
                     .resizable().scaledToFit()
@@ -90,12 +94,31 @@ struct TeacherScene: View {
     }
 }
 
+/// The teacher's raised right arm holding a pointer stick (drawn in TeacherScene's own coordinates).
+struct PointerArm: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let shoulder = CGPoint(x: w * 0.7, y: h * 0.82), fist = CGPoint(x: w * 0.92, y: h * 0.56), tip = CGPoint(x: w * 1.04, y: h * 0.06)
+            ZStack {
+                Path { p in p.move(to: fist); p.addLine(to: tip) }
+                    .stroke(Color.ink, style: StrokeStyle(lineWidth: w * 0.035, lineCap: .round))
+                Circle().fill(Color.white).frame(width: w * 0.055).position(tip)
+                Path { p in p.move(to: shoulder); p.addLine(to: fist) }
+                    .stroke(Color.white, style: StrokeStyle(lineWidth: w * 0.13, lineCap: .round))
+                Circle().fill(Color.white).frame(width: w * 0.15).position(fist)
+            }
+        }
+    }
+}
+
 struct TeacherWidgetView: View {
     var body: some View {
         GeometryReader { geo in
             let s = min(geo.size.width, geo.size.height)
             TeacherScene()
                 .frame(width: s * 0.72, height: s * 0.72)
+                .offset(x: -s * 0.04)
                 .shadow(color: .black.opacity(0.18), radius: s * 0.02, y: s * 0.01)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -135,45 +158,68 @@ struct TeacherWidget: Widget {
 
 // MARK: - Start a recording
 
+/// One frame of the gently moving sound wave.
+struct WaveEntry: TimelineEntry { let date: Date; let phase: Int }
+
+/// WidgetKit cannot run an animation on its own. Instead the timeline holds a new wave shape every two seconds,
+/// and the bars glide from one shape to the next. One timeline lasts 20 minutes, so the widget asks for a new one
+/// only about 70 times a day (within what iPadOS allows).
+struct WaveProvider: TimelineProvider {
+    static let step: TimeInterval = 2, count = 600
+    func placeholder(in context: Context) -> WaveEntry { WaveEntry(date: .now, phase: 0) }
+    func getSnapshot(in context: Context, completion: @escaping (WaveEntry) -> Void) { completion(WaveEntry(date: .now, phase: 0)) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<WaveEntry>) -> Void) {
+        let start = Date.now
+        let entries = (0..<Self.count).map { WaveEntry(date: start.addingTimeInterval(Double($0) * Self.step), phase: $0) }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+}
+
+/// A sound wave: tall in the middle, low at the edges; the middle glows red like "live".
+struct SoundWave: View {
+    var phase: Int
+    static let count = 15
+    static func height(_ i: Int, phase: Int) -> Double {
+        let x = Double(i) / Double(count - 1) * 2 - 1           // -1 … 1
+        let envelope = 0.28 + 0.72 * (1 - x * x)               // high in the middle
+        let p = Double(phase)
+        let wobble = 0.62 + 0.38 * sin(p * 1.7 + Double(i) * 0.9) * cos(p * 0.6 + Double(i) * 0.35)
+        return envelope * wobble
+    }
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let bar = w / (CGFloat(Self.count) * 1.7)
+            HStack(alignment: .center, spacing: bar * 0.7) {
+                ForEach(0..<Self.count, id: \.self) { i in
+                    Capsule()
+                        .fill(abs(i - Self.count / 2) <= 2 ? AnyShapeStyle(LinearGradient(colors: [.alarmLight, .alarm], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.9)))
+                        .frame(width: bar, height: max(bar, h * Self.height(i, phase: phase)))
+                }
+            }
+            .frame(width: w, height: h)
+            .animation(.easeInOut(duration: 1.8), value: phase)
+        }
+    }
+}
+
 struct RecordWidgetView: View {
-    /// A fixed, natural-looking sound wave; the last third glows red like "live".
-    private let bars: [Double] = [0.18, 0.3, 0.22, 0.45, 0.35, 0.62, 0.4, 0.8, 0.55, 1.0, 0.7, 0.9, 0.5, 0.75, 0.42, 0.6, 0.3]
+    var entry: WaveEntry
     var body: some View {
         GeometryReader { geo in
             let s = min(geo.size.width, geo.size.height)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: s * 0.04) {
-                    Circle().fill(Color.alarm).frame(width: s * 0.05, height: s * 0.05)
-                    Text("REC")
-                        .font(.system(size: s * 0.085, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Color.alarm)
-                        .tracking(s * 0.008)
-                }
-                Spacer(minLength: 0)
-                HStack(alignment: .center, spacing: s * 0.018) {
-                    ForEach(Array(bars.enumerated()), id: \.offset) { i, h in
-                        Capsule()
-                            .fill(i >= bars.count - 6 ? AnyShapeStyle(LinearGradient(colors: [.alarmLight, .alarm], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.9)))
-                            .frame(width: s * 0.03, height: max(s * 0.04, s * 0.3 * h))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer(minLength: 0)
-                HStack(alignment: .center) {
-                    Text("Aufnahme")
-                        .font(.system(size: s * 0.13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    ZStack {
-                        Circle().fill(Color.alarm.opacity(0.22)).frame(width: s * 0.25, height: s * 0.25)
-                        Circle().fill(LinearGradient(colors: [.alarmLight, .alarm], startPoint: .top, endPoint: .bottom)).frame(width: s * 0.17, height: s * 0.17)
-                    }
-                }
+            VStack(spacing: s * 0.1) {
+                SoundWave(phase: entry.phase)
+                    .frame(width: s * 0.7, height: s * 0.36)
+                Text("Mitschreiben")
+                    .font(.system(size: s * 0.12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
             }
-            .padding(s * 0.1)
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .padding(.horizontal, s * 0.08)
+            .offset(y: s * 0.03)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .containerBackground(for: .widget) { NightBackground() }
         .widgetURL(URL(string: "handwritestudio://aufnahme"))
@@ -182,11 +228,107 @@ struct RecordWidgetView: View {
 
 struct RecordWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "StartRecording", provider: StaticProvider()) { _ in RecordWidgetView() }
+        StaticConfiguration(kind: "StartRecording", provider: WaveProvider()) { entry in RecordWidgetView(entry: entry) }
             .configurationDisplayName("Aufnahme starten")
-            .description("Öffnet direkt „Transkribieren“: Fach wählen und los.")
+            .description("Öffnet direkt „Mitschreiben“: Fach wählen und los.")
             .supportedFamilies([.systemSmall])
             .contentMarginsDisabled()
+    }
+}
+
+// MARK: - Continue a paused recording
+
+struct ResumeWidgetView: View {
+    var body: some View {
+        GeometryReader { geo in
+            let s = min(geo.size.width, geo.size.height)
+            VStack(spacing: s * 0.1) {
+                ZStack {
+                    Circle().fill(Color.alarm.opacity(0.2)).frame(width: s * 0.44, height: s * 0.44)
+                    Circle()
+                        .fill(LinearGradient(colors: [.alarmLight, .alarm], startPoint: .top, endPoint: .bottom))
+                        .frame(width: s * 0.34, height: s * 0.34)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: s * 0.15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .offset(x: s * 0.012)
+                }
+                Text("Fortsetzen")
+                    .font(.system(size: s * 0.12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+            }
+            .offset(y: -s * 0.01)
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .containerBackground(for: .widget) { NightBackground() }
+        .accessibilityLabel(Text("Aufnahme fortsetzen"))
+    }
+}
+
+/// iPadOS 26: continues in the background where possible, otherwise brings Handwritten to the front.
+/// Older versions open Handwritten, which then continues (the microphone may only start from the front there).
+struct ResumeWidgetEntryView: View {
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Button(intent: ResumeRecordingIntent()) { ResumeWidgetView() }.buttonStyle(.plain)
+        } else {
+            ResumeWidgetView().widgetURL(URL(string: "handwritestudio://weiter"))
+        }
+    }
+}
+
+struct ResumeWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ResumeRecording", provider: StaticProvider()) { _ in ResumeWidgetEntryView() }
+            .configurationDisplayName("Aufnahme fortsetzen")
+            .description("Setzt die pausierte Aufnahme fort.")
+            .supportedFamilies([.systemSmall])
+            .contentMarginsDisabled()
+    }
+}
+
+// MARK: - Mark an important moment
+
+struct MarkWidgetView: View {
+    var body: some View {
+        GeometryReader { geo in
+            let s = min(geo.size.width, geo.size.height)
+            VStack(spacing: s * 0.1) {
+                ZStack {
+                    Circle().fill(Color.highlight.opacity(0.18)).frame(width: s * 0.44, height: s * 0.44)
+                    Circle()
+                        .fill(LinearGradient(colors: [Color(red: 0.98, green: 0.9, blue: 0.5), .highlight], startPoint: .top, endPoint: .bottom))
+                        .frame(width: s * 0.34, height: s * 0.34)
+                    Image(systemName: "star.fill")
+                        .font(.system(size: s * 0.15, weight: .bold))
+                        .foregroundStyle(Color.ink)
+                }
+                Text("Markieren")
+                    .font(.system(size: s * 0.12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+            }
+            .offset(y: -s * 0.01)
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .containerBackground(for: .widget) { NightBackground() }
+        .accessibilityLabel(Text("Stelle markieren"))
+    }
+}
+
+/// Marks the current moment in the background; you stay in the app you are in.
+struct MarkWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "MarkMoment", provider: StaticProvider()) { _ in
+            Button(intent: MarkMomentIntent()) { MarkWidgetView() }.buttonStyle(.plain)
+        }
+        .configurationDisplayName("Stelle markieren")
+        .description("Markiert die aktuelle Stelle der laufenden Aufnahme als wichtig. Du bleibst in der App, in der du gerade bist.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
     }
 }
 
@@ -274,6 +416,38 @@ struct PauseControl: ControlWidget {
     }
 }
 
+/// Continues the paused recording (in the background, or by bringing Handwritten to the front).
+@available(iOS 18.0, *)
+struct ResumeControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "ResumeControl") {
+            ControlWidgetButton(action: ResumeRecordingIntent()) {
+                Label("Aufnahme fortsetzen", systemImage: "play.circle.fill")
+            }
+            .tint(.red)
+        }
+        .displayName("Aufnahme fortsetzen")
+        .description("Setzt die pausierte Aufnahme fort.")
+    }
+}
+
+/// Marks the current moment of the recording as important.
+@available(iOS 18.0, *)
+struct MarkControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "MarkControl") {
+            ControlWidgetButton(action: MarkMomentIntent()) {
+                Label("Stelle markieren", systemImage: "star.fill")
+            }
+            .tint(.yellow)
+        }
+        .displayName("Stelle markieren")
+        .description("Markiert die aktuelle Stelle der laufenden Aufnahme als wichtig.")
+    }
+}
+
 #Preview(as: .systemSmall) { TeacherWidget() } timeline: { StaticEntry(date: .now) }
-#Preview(as: .systemSmall) { RecordWidget() } timeline: { StaticEntry(date: .now) }
+#Preview(as: .systemSmall) { RecordWidget() } timeline: { WaveEntry(date: .now, phase: 0); WaveEntry(date: .now, phase: 1) }
+#Preview(as: .systemSmall) { ResumeWidget() } timeline: { StaticEntry(date: .now) }
+#Preview(as: .systemSmall) { MarkWidget() } timeline: { StaticEntry(date: .now) }
 #Preview(as: .systemSmall) { NewNoteWidget() } timeline: { StaticEntry(date: .now) }

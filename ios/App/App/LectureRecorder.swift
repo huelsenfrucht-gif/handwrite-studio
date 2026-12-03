@@ -590,6 +590,9 @@ final class LectureSession {
         changed(persist: true)
     }
 
+    /// idle | recording | paused | stopped
+    var status: String { queue.sync { state } }
+
     func resume() throws {
         guard queue.sync(execute: { state }) == "paused" else { return }
         try configureAudioSession(); try startEngine()

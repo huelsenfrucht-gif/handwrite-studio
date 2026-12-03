@@ -36,7 +36,7 @@ export async function takeSharedImages(): Promise<File[]> {
   } catch { return []; }
 }
 
-/** What a home-screen widget asked for ("new" = new blank document, "record" = open „Transkribieren“); taken once. */
+/** What a home-screen widget asked for ("new" = new blank document, "record" = open „Mitschreiben“); taken once. */
 export async function takePendingAction(): Promise<'new' | 'record' | null> {
   if (!hasNative()) return null;
   try { return (await HandwriteNative.takePendingAction()).action ?? null; } catch { return null; }
@@ -47,11 +47,8 @@ export async function takePendingAction(): Promise<'new' | 'record' | null> {
 export const TEACHER_APPS = [
   { id: 'none', label: 'Keine App' }, { id: 'goodnotes', label: 'Goodnotes' }, { id: 'notes', label: 'Notizen' },
   { id: 'freeform', label: 'Freeform' }, { id: 'files', label: 'Dateien' },
-  { id: 'onenote', label: 'OneNote' }, { id: 'word', label: 'Word' }, { id: 'powerpoint', label: 'PowerPoint' },
-  { id: 'googledocs', label: 'Google Docs' }, { id: 'googledrive', label: 'Google Drive' }, { id: 'teams', label: 'Teams' },
-  { id: 'books', label: 'Bücher' }, { id: 'calendar', label: 'Kalender' }, { id: 'reminders', label: 'Erinnerungen' },
-  { id: 'photos', label: 'Fotos' }, { id: 'mail', label: 'Mail' }, { id: 'messages', label: 'Nachrichten' },
-  { id: 'music', label: 'Musik' }, { id: 'maps', label: 'Karten' }, { id: 'youtube', label: 'YouTube' },
+  { id: 'onenote', label: 'OneNote' }, { id: 'word', label: 'Word' }, { id: 'googledocs', label: 'Google Docs' },
+  { id: 'teams', label: 'Teams' }, { id: 'books', label: 'Bücher' },
 ] as const;
 export const TEACHER_APPS_SHOWN = 5;
 /** Reads (no argument) or sets the app the teacher button opens. */
