@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { success, tap } from './haptics';
+import NumberFlow from '@number-flow/react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, PenLine, Play, RotateCcw, X } from 'lucide-react';
 import { Training } from './Training';
 import { GuideLines, GuideText } from './Guide';
@@ -129,7 +131,7 @@ function Ink({ pad, width, color = '#1c1d21' }: { pad: ReturnType<typeof usePad>
   const done = useMemo(() => pad.strokes.filter(s => s.length).map(s => pathData(s)), [pad.strokes]);
   return <g fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">{done.map((d, k) => <path key={k} d={d} />)}<path ref={pad.livePath} /></g>;
 }
-const COLORS = ['#1c1d21', '#d0574a', '#2f7d5b'];
+const COLORS = ['#1c1d21', '#c4553f', '#b8862b'];
 
 /** Stufe 4–5: letter pairs written together; the split between the letters is shown and adjustable. */
 function PairTraining({ keys, level, onSave, onClose }: { keys: string[]; level: 4 | 5; onSave: (key: string, s: PairSample) => void; onClose: () => void }) {
@@ -140,11 +142,12 @@ function PairTraining({ keys, level, onSave, onClose }: { keys: string[]; level:
   const pad = usePad(900, 260, touch), key = keys[i], done = i >= keys.length;
   const sample = useMemo(() => { if (!pad.strokes.length || done) return null; try { const s = normalisePair(pad.strokes.map(x => smooth(x)), key); const cuts = s.cuts.map((c, k) => k === 0 || k === s.cuts.length - 1 ? c : Math.max(s.cuts[k - 1] + 4, Math.min(s.cuts[k + 1] - 4, c + (nudge[k] || 0)))); return { ...s, cuts }; } catch { return null; } }, [pad.strokes, key, nudge, done]);
   const parts = sample ? splitPair(sample, key) : null;
-  const next = () => { if (!sample || !parts) return; onSave(key, sample); pad.clear(); setNudge([]); setMsg(t('„{k}“ gespeichert.', { k: key })); setI(n => n + 1); };
+  useEffect(() => { if (done) success(); }, [done]);
+  const next = () => { if (!sample || !parts) return; onSave(key, sample); tap(); pad.clear(); setNudge([]); setMsg(t('„{k}“ gespeichert.', { k: key })); setI(n => n + 1); };
   const skip = () => { pad.clear(); setNudge([]); setMsg(t('„{k}“ übersprungen.', { k: key })); setI(n => n + 1); };
   return <div className="modal-backdrop"><section className="modal training-modal guided-training lv-train" role="dialog" aria-modal="true" aria-labelledby="pair-title">
     <header className="modal-header"><div><span className="eyebrow">{t('STUFE {n}', { n: level - 1 })} · {level === 4 ? t('VERBINDUNGEN') : t('FEINSCHLIFF')}</span><h2 id="pair-title">{t('Buchstaben zusammen schreiben')}</h2><p>{Math.min(i, keys.length)}/{keys.length} geschafft</p></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={21} /></button></header>
-    <div className="guided-progress"><progress max={keys.length} value={i} /><span>{Math.round(i / keys.length * 100)} %</span></div>
+    <div className="guided-progress"><progress max={keys.length} value={i} /><span><NumberFlow value={Math.round(Math.min(i, keys.length) / keys.length * 100)} suffix=" %" /></span></div>
     {intro && !done ? <PairIntro onStart={startPairs} />
       : done ? <div className="guided-complete"><span className="complete-icon"><Check size={30} /></span><h3>{t('Diese Runde ist geschafft.')}</h3><p>{t('Deine Wörter verwenden ab jetzt diese Verbindungen so, wie du sie geschrieben hast.')}</p><div className="complete-actions"><button className="button primary" onClick={onClose}>{t('Weiter zu den Stufen')}<ChevronRight size={17} /></button></div></div>
       : <div className="lv-pair">

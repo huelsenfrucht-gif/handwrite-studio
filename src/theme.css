@@ -542,7 +542,7 @@ html:has(.view-studio),body:has(.view-studio){height:100%;overflow:hidden;oversc
 .ws-step-head small{display:block;font-size:12.5px;line-height:1.4;color:var(--hs-muted);margin-top:1px}
 .ws-num{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--hs-soft);color:var(--hs-navy);font-size:13px;font-weight:700}
 .ws-step.now .ws-num{background:var(--hs-navy);color:#fff}
-.ws-step.done .ws-num{background:#2f9e5b;color:#fff}
+.ws-step.done .ws-num{background:#1c1d21;color:#fff}
 .ws-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ws-row .button{justify-content:center;min-height:38px;border-radius:10px;background:#fff;border:1px solid var(--hs-line);color:var(--hs-ink);font-size:13.5px}
 .ws-row .button.active{background:var(--hs-soft);border-color:var(--hs-navy-2)}
@@ -1074,7 +1074,7 @@ div.tr-field.small small{font-size:13px;font-weight:400;line-height:1.45;color:v
 .tr-topic-card small{font-size:12.5px;line-height:1.4;color:var(--hs-muted)}
 .tr-card h3{margin:0}
 .tr-state{display:flex;align-items:center;gap:6px;margin:0;font-size:13.5px;line-height:1.4;color:var(--hs-muted)}
-.tr-state svg{color:#2f7d4f}
+.tr-state svg{color:#1c1d21}
 .tr-choices{display:flex;flex-direction:column;gap:8px}
 .tr-redo.strong{background:#fff}
 .tr-redo.strong:not(:disabled):active{background:var(--hs-bg)}
@@ -1407,3 +1407,42 @@ button.st-row:hover,.st-details summary:hover{background:#fbfaf7}
 
 /* iPhone: Fenster bleiben unter der Statusleiste und über dem Home-Balken */
 @media (max-width:520px){.tr-sheet{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)!important;margin-top:env(safe-area-inset-top)}}
+
+/* Feinschliff „Quiet“: one calm motion language for the whole app.
+   Buttons and cards give way a little when pressed, sheets ease in; nothing bounces or flashes. */
+:root{--hs-ease:cubic-bezier(.2,.8,.2,1);--hs-press:.97}
+.button,.icon-button,.text-button,.gn-cover,.lv-item,.profile-card .button,.tr-round,.tr-stop,.gn-folders .gn-item{transition:transform .18s var(--hs-ease),background-color .18s var(--hs-ease),border-color .18s var(--hs-ease),box-shadow .18s var(--hs-ease),opacity .18s var(--hs-ease)}
+.button:active:not(:disabled),.icon-button:active:not(:disabled),.text-button:active:not(:disabled),.tr-round:active,.tr-stop:active{transform:scale(var(--hs-press))}
+.gn-folders .gn-item:active,.gn-documents .gn-item:active .gn-cover{transform:scale(.985)}
+.modal{animation:hs-sheet-in .28s var(--hs-ease) both}
+@keyframes hs-sheet-in{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
+.guided-complete .complete-icon{animation:hs-done .45s var(--hs-ease) both}
+@keyframes hs-done{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+progress{transition:all .3s var(--hs-ease)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* Meldungen (Sonner): dunkle Tinte auf Papier, ruhig, wegwischbar. Das eine „auffällige“ Element der App. */
+[data-sonner-toaster]{--width:min(420px,calc(100vw - 32px));font-family:inherit}
+[data-sonner-toast].hs-toast{background:#1c1d21;color:#f4f3ef;border:1px solid #3a3b41;border-radius:14px;box-shadow:0 14px 34px -16px #1c1d2199;padding:14px 16px;font-size:15px;line-height:1.4;gap:10px}
+[data-sonner-toast].hs-toast [data-icon]{color:#f6dc6b}
+[data-sonner-toast].hs-toast [data-close-button]{background:#2c2d32;border-color:#3a3b41;color:#f4f3ef}
+[data-sonner-toast].hs-toast [data-close-button]:hover{background:#3a3b41}
+number-flow-react{font-variant-numeric:tabular-nums}
+
+/* iPhone: ruhige, gleichmäßige Ränder (16 px) und Überschriften, die nicht den ganzen Bildschirm füllen */
+@media (max-width:520px){
+  .gn-expand{left:16px}
+  .gn-pill{right:16px}
+  .gn-main .gn-head h1,.gn-main>h1{font-size:32px;line-height:1.1;letter-spacing:-.01em}
+  .gn-head{margin-top:18px}
+}
+/* iPhone-Editor: Bei offener Seitenleiste wird das Blatt daneben nur angedeutet – keine Werkzeuge, die halb herausschauen */
+.workspace.phone-text .canvas-toolbar{opacity:0;pointer-events:none}
+.workspace.phone-text>.preview-panel{filter:saturate(.6) brightness(.94)}
+.workspace.phone-sheet .canvas-toolbar{transition:opacity .2s var(--hs-ease,ease)}
+.workspace.phone-text .paper-empty{visibility:hidden}
+@media (max-width:520px){.document-tabs .library-home{box-shadow:10px 0 10px -6px var(--hs-navy,#1c1d21);z-index:2}}
+.paper-empty .paper-empty-action{margin:14px auto 0;pointer-events:auto}
+@media (max-width:520px){.gn-quick{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin:0 -16px 26px;padding:2px 16px;scrollbar-width:none}.gn-quick::-webkit-scrollbar{display:none}.gn-quick button{flex:0 0 auto;min-height:44px;white-space:nowrap}}
+@media (max-width:520px){.st-row.st-select select{width:auto;min-width:0;max-width:58%;flex:0 1 auto}.st-row.st-select .st-label{min-width:0}}
+@media (pointer:coarse){.modal-header button:focus-visible,.modal-head button:focus-visible{outline:none}}

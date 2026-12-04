@@ -1,3 +1,4 @@
+import { firm } from './haptics';
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AlertTriangle, AudioLines, ChevronDown, ChevronLeft, ChevronRight, Download, Lock, Mic, Pause, PenLine, Play, RotateCw, Save, Star, Trash2, X } from 'lucide-react';
 import { download, safeName } from './export';
@@ -94,7 +95,7 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
   useEffect(() => { void refreshSaved(); }, [native]);
   useEffect(() => { if (native) void LectureRecorder.availability({ locale }).then(setAvail).catch(() => setAvail(null)); }, [native, locale]);
 
-  const run = async (label: string, fn: () => Promise<void>) => { setBusy(label); setError(''); try { await fn(); } catch (e) { setError(t((e as Error).message || String(e))); } finally { setBusy(''); } };
+  const run = async (label: string, fn: () => Promise<void>) => { setBusy(label); setError(''); try { await fn(); } catch (e) { setError(forDevice(t((e as Error).message || String(e)))); } finally { setBusy(''); } };
   const start = () => run(t('Wird gestartet …'), async () => {
     remember('hs-tr-locale', locale); remember('hs-tr-room', room); remember('hs-tr-live', liveText ? 'on' : 'off');
     let a = avail;
@@ -115,10 +116,10 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
     const terms = !locale.startsWith('de') ? [] : second ? subjectTerms('general').slice(0, 90)
       : [...new Set([...subjectTerms(subject), ...(subject === 'general' ? [] : subjectTerms('general'))])].slice(0, 90);
     const secondTerms = second ? subjectTerms(subject).slice(0, 90) : undefined;
-    try { setLive(await LectureRecorder.start({ locale, room, subject, terms, live: liveText, ...(second ? { secondLocale: second, secondTerms } : {}) })); setError(''); } finally { clearTimeout(slow); }
+    try { firm(); setLive(await LectureRecorder.start({ locale, room, subject, terms, live: liveText, ...(second ? { secondLocale: second, secondTerms } : {}) })); setError(''); } finally { clearTimeout(slow); }
   });
   const stop = () => run(t('Wird abgeschlossen …'), async () => {
-    const done = await LectureRecorder.stop(); setLive(null); setReview(done);
+    firm(); const done = await LectureRecorder.stop(); setLive(null); setReview(done);
     // Live text was off (or not ready): recognise the recording now, quickly with the iPad's own recogniser.
     if (done.id && done.hasAudio !== false && (!done.passages.length || done.missedText || done.secondLocale)) { setBusy(t('Text wird erkannt …')); try { setReview(await LectureRecorder.transcribeAudio({ id: done.id })); } catch { /* keep the recording; the buttons can retry */ } }
   });
@@ -173,7 +174,7 @@ function Intro(p: { liveText: boolean; setLiveText: (v: boolean) => void; avail:
         <label className="tr-field small tr-switch-row"><span>{t('Live-Text während der Aufnahme')}<small>{t('Aus spart Akku. Der Text wird dann direkt nach der Aufnahme erkannt.')}</small></span><input type="checkbox" className="st-switch" checked={p.liveText} onChange={e => p.setLiveText(e.target.checked)} /></label>
       </div>
     </details>
-    {unavailable && <p className="tr-sub">{p.avail!.reason ? t(p.avail!.reason) : forDevice(t('Die Spracherkennung ist auf diesem iPad nicht verfügbar.'))}</p>}
+    {unavailable && <p className="tr-sub">{p.avail!.reason ? forDevice(t(p.avail!.reason)) : forDevice(t('Die Spracherkennung ist auf diesem iPad nicht verfügbar.'))}</p>}
     <label className="tr-consent"><input type="checkbox" checked={p.consent} onChange={e => p.setConsent(e.target.checked)} />
       <span><strong>{t('Alle Anwesenden sind einverstanden')}</strong></span></label>
     {p.error}

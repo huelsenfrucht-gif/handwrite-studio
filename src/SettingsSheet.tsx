@@ -37,7 +37,7 @@ export function SettingsSheet(props: {
       <header className="st-head"><h2 id="st-title">{t('Einstellungen')}</h2><button className="st-close" aria-label={t('Einstellungen schließen')} onClick={close}><X size={20} /></button></header>
       <div className="st-body">
       <nav className="st-nav" aria-label={t('Bereiche')}>{sections.map(sec => <button key={sec.id} className={active === sec.id ? 'on' : ''} onClick={() => jump(sec.id)}>{sec.icon}{sec.label}</button>)}
-        <p className="st-nav-foot">{saved ? t('Alles gespeichert') : t('Nicht gespeichert')}<br />Handwritten 1.0<br />{t('Ein Service der pvh debt capital advisory GmbH')}</p></nav>
+        <p className="st-nav-foot">{saved ? t('Alles gespeichert') : t('Nicht gespeichert')}<br />Handwritten {__APP_VERSION__}<br />{t('Ein Service der pvh debt capital advisory GmbH')}</p></nav>
       <div className="st-scroll" ref={scroller} onScroll={onScroll}>
         <Group id="st-lang" title={t('Sprache')} footer={t('Die App startet kurz neu.')}>
           <label className="st-row st-select"><span className="st-icon"><Languages size={18} /></span><span className="st-label">{t('Sprache der App')}</span><select value={getLang()} onChange={e => { setLang(e.target.value as Lang); location.reload(); }}><option value="de">Deutsch</option><option value="en">English</option></select></label>
@@ -89,7 +89,7 @@ export function SettingsSheet(props: {
           </details>
         </Group>
 
-        <p className="st-about">{saved ? t('Alles gespeichert') : t('Nicht gespeichert')} {t('· Deine Dokumente und Handschriften bleiben auf deinem Gerät')}<br />Handwritten 1.0<br />{t('Ein Service der pvh debt capital advisory GmbH')}</p>
+        <p className="st-about">{saved ? t('Alles gespeichert') : t('Nicht gespeichert')} {t('· Deine Dokumente und Handschriften bleiben auf deinem Gerät')}<br />Handwritten {__APP_VERSION__}<br />{t('Ein Service der pvh debt capital advisory GmbH')}</p>
       </div>
       </div>
     </section>

@@ -63,7 +63,11 @@ export function defaultsFrom(s: Settings): LibraryDefaults {
   return { profileId: s.profileId, penWidth: s.penWidth, size: s.size, lineHeight: s.lineHeight, wordSpacing: s.wordSpacing, letterSpacing: s.letterSpacing || 0,
     marginLeft: clamp(s.marginLeft ?? DEFAULT_MARGIN_LEFT_MM, 40), marginRight: clamp(s.marginRight ?? DEFAULT_MARGIN_RIGHT_MM, 40), lineStartShift: s.lineStartShift || 0, messiness: s.messiness || 0 };
 }
-export const FOLDER_COLORS = ['#5aa9f8', '#f25c5c', '#9b2c2c', '#38b2ac', '#f6ad55', '#9f7aea', '#68d391', '#a0aec0'];
+/** Folder colours in the „Graphit & Papier“ palette: muted ink and paper tones, no blue or green. */
+export const FOLDER_COLORS = ['#3a3b40', '#c4553f', '#8c3a2e', '#a07d52', '#d39a3a', '#8b5e6b', '#c9b48a', '#6e6c66'];
+/** Earlier, brighter folder colours → their place in the current palette (same position). */
+const OLD_FOLDER_COLORS = ['#5aa9f8', '#f25c5c', '#9b2c2c', '#38b2ac', '#f6ad55', '#9f7aea', '#68d391', '#a0aec0'];
+export const folderColor = (c: string) => { const i = OLD_FOLDER_COLORS.indexOf(c.toLowerCase()); return i < 0 ? c : FOLDER_COLORS[i]; };
 export type PlacedGlyph = { id: string; char: string; page: number; strokes: Stroke[]; x: number; y: number; width: number; height: number; fallback: boolean; unsupported: boolean; raster?: RasterInk; hiddenByRaster?: boolean };
 export const PAGE = { width: 794, height: 1123, margin: 70 };
 export const MM = PAGE.width / 210;

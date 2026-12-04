@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initialLibrary, newNote, type Profile, type Stroke } from '../src/model';
+import { FOLDER_COLORS, initialLibrary, newNote, type Profile, type Stroke } from '../src/model';
 import { composeWord } from '../src/contextual';
 import { layout, random } from '../src/engine';
 import { validateLibrary } from '../src/storage';
@@ -55,6 +55,11 @@ describe('handwriting stages', () => {
     const loaded = validateLibrary(JSON.parse(JSON.stringify(lib)));
     expect(loaded.profiles[0].pairs?.ch).toHaveLength(1); expect(loaded.profiles[0].rhythm).toBeUndefined(); expect(loaded.profiles[0].unlocked).toBe(true);
     const bad = JSON.parse(JSON.stringify(lib)); bad.profiles[0].pairs.ch[0].cuts = [0, 5]; expect(() => validateLibrary(bad)).toThrow();
+  });
+  it('moves old bright folder colours to the paper palette when loading', () => {
+    const lib = initialLibrary(); lib.folders = [{ id: 'f', name: 'Bio', color: '#38b2ac', created: '', updated: '' }, { id: 'g', name: 'Eigen', color: '#123456', created: '', updated: '' }];
+    const loaded = validateLibrary(JSON.parse(JSON.stringify(lib)));
+    expect(FOLDER_COLORS).toContain(loaded.folders![0].color); expect(loaded.folders![1].color).toBe('#123456');
   });
   it('covers the 20 core connections and unlocks 3–4 only through a voluntary button', () => {
     expect(PAIRS_CORE).toHaveLength(20);
