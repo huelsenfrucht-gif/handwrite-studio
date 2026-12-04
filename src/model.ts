@@ -15,7 +15,7 @@ export type Rhythm = { wordGap: number; joining: number; samples: number };
 export type Profile = { id: string; name: string; created: string; updated?: string; glyphs: Record<string, Glyph[]>; words?: WordSample[]; styleImages?: string[];
   /** Stufe 4–5: handwritten letter connections. */
   pairs?: Record<string, PairSample[]>;
-  /** Stufe 3: writing rhythm from short sentences. */
+  /** Obsolete (former writing-rhythm stage): accepted in old backups, removed on load. */
   rhythm?: Rhythm;
   /** Stufe 4–5 unlocked (once, by a voluntary video). */
   unlocked?: boolean };

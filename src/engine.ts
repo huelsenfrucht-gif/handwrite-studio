@@ -2,7 +2,6 @@ import { demoGlyphs } from './demo';
 import { textMargins, textLines, type Drawing, type Note, type Profile, type PlacedGlyph, type Glyph, type RasterInk, type Stroke } from './model';
 import { composeWord, profileStyle } from './contextual';
 import { connect, endpoints } from './joins';
-import { wordGapFactor } from './levels';
 export function random(seed: number) { let a=seed|0; return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;}; }
 export const missingGlyph: Glyph = {source:'demo',advance:58,strokes:[[{x:5,y:12},{x:46,y:12},{x:46,y:79},{x:5,y:79},{x:5,y:12}],[{x:12,y:22},{x:39,y:69}]]};
 type LayoutCore={glyphs:PlacedGlyph[];highlights:Highlight[];pages:number;missing:string[];fallback:string[];originalWords:number;contextualWords:number;rasterWords:number};
@@ -79,8 +78,8 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
  const s=note.settings,profile=profiles.find(p=>p.id===s.profileId),rand=random(s.seed),style=profile?profileStyle(profile):null,rows=textLines(s);
  const glyphs:PlacedGlyph[]=[], missing=new Set<string>(), fallback=new Set<string>();
  const margins=textMargins(s),spacing=(s.letterSpacing||0)/100,mess=Math.max(0,Math.min(100,s.messiness||0))/100;
- // Stufe 3: the writer's own word gap shifts the setting; someone who rarely joins letters gets no artificial joins.
- const gapFactor=wordGapFactor(profile),joins=!profile?.rhythm||profile.rhythm.joining>=.2,wordGap=s.wordSpacing*gapFactor;
+ // Letters inside a word are always joined (cursive); the word gap is the document setting.
+ const wordGap=s.wordSpacing;
  let size=s.size/100,lh=s.lineHeight,paging=true,tracking=false,curLine=0;
  // Headings to mark with the highlighter: one bar per written line of a heading.
  const heads=s.highlightHeadings?headingLines(note.renderedText):new Set<number>(),bars=new Map<string,Highlight>();
@@ -116,7 +115,7 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
      let wrapped=false;if(x>indent&&x+advance>right){line();wordOffset=0;wrapped=true;}
      const letterY=glyph.source==='pen'?(mess?(rand()-.5)*16*mess*size:0):(rand()-.5)*3*v;
      const letterX=mess?(rand()-.5)*10*mess*size:0;
-     const glued=i>0&&!!sources[i-1].glue,join=i>0&&!wrapped&&!glued&&joins?joinStroke(sources[i-1],glyph,sources[i-1].advance*spacing):undefined,local=join?[...glyph.strokes,join]:glyph.strokes;
+     const glued=i>0&&!!sources[i-1].glue,join=i>0&&!wrapped&&!glued?joinStroke(sources[i-1],glyph,sources[i-1].advance*spacing):undefined,local=join?[...glyph.strokes,join]:glyph.strokes;
      const baseline=y+80*size+wordY+letterY;
      const strokes=local.map(stroke=>stroke.map(p=>({x:x+letterX+(p.x*cos-(p.y-80)*sin+wordOffset*(cos-1))*scale,y:baseline+((p.y-80)*cos+(p.x+wordOffset)*sin)*scale,p:p.p})));
      const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&char!=='•';

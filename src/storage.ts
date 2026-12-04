@@ -50,6 +50,8 @@ export function validateLibrary(value:unknown):Library {
  if(v.deleted!==undefined){if(!v.deleted||typeof v.deleted!=='object'||Array.isArray(v.deleted)||Object.keys(v.deleted).length>200000||!Object.entries(v.deleted).every(([k,t])=>k.length<=100&&str(t,100)))return fail();}
  if(v.defaults!==undefined&&(!v.defaults||typeof v.defaults!=='object'||(v.defaults.profileId!==undefined&&!str(v.defaults.profileId,100))||(v.defaults.penWidth!==undefined&&!num(v.defaults.penWidth,.5,6))||(v.defaults.size!==undefined&&!num(v.defaults.size,12,60))||(v.defaults.marginLeft!==undefined&&!num(v.defaults.marginLeft,0,40))||(v.defaults.marginRight!==undefined&&!num(v.defaults.marginRight,0,40))||(v.defaults.lineStartShift!==undefined&&!num(v.defaults.lineStartShift,0,100))||(v.defaults.lineHeight!==undefined&&!num(v.defaults.lineHeight,20,100))||(v.defaults.wordSpacing!==undefined&&!num(v.defaults.wordSpacing,15,90))||(v.defaults.letterSpacing!==undefined&&!num(v.defaults.letterSpacing,-20,40))||(v.defaults.messiness!==undefined&&!num(v.defaults.messiness,0,100))))return fail();
  if(points>30000000||!v.notes.some(n=>n.id===v.activeId))return fail();
+ // The writing-rhythm stage (three sentences) was removed: its measurements and words no longer shape the writing.
+ for(const p of v.profiles){delete p.rhythm;if(p.words){p.words=p.words.filter(w=>!w.id.startsWith('rhythm-'));if(!p.words.length)delete p.words;}}
  for(const p of v.profiles)if(p.words)p.words=p.words.map(recalibrateWord);
  // Older handwritings stored every pencil sample (≈600 points per letter); long documents then ran out of memory on iPad.
  for(const p of v.profiles)for(const gs of Object.values(p.glyphs))for(const g of gs)if(g.strokes.some(s=>s.length>24))g.strokes=g.strokes.map(s=>simplify(s));

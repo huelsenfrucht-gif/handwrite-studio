@@ -4,7 +4,7 @@ import { initialLibrary, newNote, type Profile, type Stroke } from '../src/model
 import { composeWord } from '../src/contextual';
 import { layout, random } from '../src/engine';
 import { validateLibrary } from '../src/storage';
-import { currentLevel, levels, measureRhythm, nextPairs, normalisePair, pairCoverage, pairRuns, PAIRS_CORE, RHYTHM_SENTENCES, splitPair, wordGapFactor } from '../src/levels';
+import { currentLevel, levels, nextPairs, normalisePair, pairCoverage, pairRuns, PAIRS_CORE, splitPair } from '../src/levels';
 
 /** A connected scribble that looks like n letters written in one movement. */
 const cursive = (n: number, x0 = 0): Stroke => Array.from({ length: n * 30 + 1 }, (_, i) => ({ x: x0 + i * 1.6, y: 40 + 22 * Math.sin(i / 30 * Math.PI * 2), p: .5 }));
@@ -12,11 +12,12 @@ const letter = (): Stroke[] => [[{ x: 0, y: 0 }, { x: 20, y: 40 }, { x: 40, y: 0
 const base = (): Profile => ({ id: 'p', name: 'Test', created: '2026-11-18', glyphs: Object.fromEntries(Array.from('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ').map(c => [c, [{ source: 'pen' as const, advance: 40, strokes: letter() }]])) });
 
 describe('handwriting stages', () => {
-  it('start at stage 0, reach stage 1 with the full alphabet and keep 4–5 locked until unlocked', () => {
+  it('start at stage 0, reach stage 1 with the full alphabet and keep 3–4 locked until unlocked', () => {
     expect(currentLevel({ id: 'x', name: 'x', created: '', glyphs: {} })).toBe(0);
     const p = base(); expect(currentLevel(p)).toBe(1);
-    expect(levels(p)[3].locked).toBe(true);
-    expect(levels({ ...p, unlocked: true })[3].locked).toBe(false);
+    expect(levels(p).map(l => l.num)).toEqual([1, 2, 3, 4]);
+    expect(levels(p)[2].locked).toBe(true); expect(levels(p)[3].locked).toBe(true);
+    expect(levels({ ...p, unlocked: true })[2].locked).toBe(false);
   });
   it('split a written pair into glued letters that line up again without a gap', () => {
     const s = normalisePair([cursive(2)], 'ch');
@@ -43,19 +44,19 @@ describe('handwriting stages', () => {
     p.pairs = { [first[0]]: [normalisePair([cursive(2)], first[0].slice(0, 2))] };
     expect(nextPairs(p, 10)).not.toContain(first[0]);
   });
-  it('learns word gap and joining from three sentences and turns it into a word-spacing factor', () => {
-    const lines = RHYTHM_SENTENCES.map(s => { let x = 0; const out: Stroke[] = []; for (const w of s.split(' ')) { out.push(cursive(w.length, x)); x += w.length * 48 + 60; } return out; });
-    const { rhythm, words } = measureRhythm(lines);
-    expect(rhythm.samples).toBe(3); expect(words.length).toBeGreaterThanOrEqual(12); expect(rhythm.wordGap).toBeGreaterThan(0);
-    const f = wordGapFactor({ ...base(), rhythm }); expect(f).toBeGreaterThanOrEqual(.6); expect(f).toBeLessThanOrEqual(1.8);
-    expect(wordGapFactor(base())).toBe(1);
+  it('always joins letters inside a word, also for handwritings with old rhythm data', () => {
+    const p = base(), n = newNote(); n.settings = { ...n.settings, profileId: 'p' }; n.renderedText = 'ab ab';
+    const joined = (q: Profile) => layout(n, [q]).glyphs.filter(g => g.char === 'b').map(g => g.strokes.length);
+    const old = { ...base(), rhythm: { wordGap: 50, joining: 0, samples: 3 } };
+    expect(joined(old)).toEqual(joined(p));
   });
-  it('stores pairs, rhythm and the unlock in backups and rejects broken pairs', () => {
+  it('stores pairs and the unlock in backups, drops old rhythm data and rejects broken pairs', () => {
     const lib = initialLibrary(), p = base(); p.pairs = { ch: [normalisePair([cursive(2)], 'ch')] }; p.rhythm = { wordGap: 50, joining: .5, samples: 3 }; p.unlocked = true; lib.profiles = [p];
-    expect(validateLibrary(JSON.parse(JSON.stringify(lib))).profiles[0].pairs?.ch).toHaveLength(1);
+    const loaded = validateLibrary(JSON.parse(JSON.stringify(lib)));
+    expect(loaded.profiles[0].pairs?.ch).toHaveLength(1); expect(loaded.profiles[0].rhythm).toBeUndefined(); expect(loaded.profiles[0].unlocked).toBe(true);
     const bad = JSON.parse(JSON.stringify(lib)); bad.profiles[0].pairs.ch[0].cuts = [0, 5]; expect(() => validateLibrary(bad)).toThrow();
   });
-  it('covers the 20 core connections and unlocks 4–5 only through a voluntary button', () => {
+  it('covers the 20 core connections and unlocks 3–4 only through a voluntary button', () => {
     expect(PAIRS_CORE).toHaveLength(20);
     const ui = readFileSync('src/LevelSheet.tsx', 'utf8');
     expect(ui).toMatch(/onClick=\{unlock\}/); expect(ui).toContain('freiwilligen Werbevideo');
@@ -133,7 +134,7 @@ describe('letters stay on the line and keep their size', () => {
     const ys = normaliseOnLines([[{ x: 0, y: 100 }, { x: 1, y: 102 }], [{ x: 0, y: 142 }, { x: 1, y: 144 }]], 'pen', 144, 98).strokes.flat().map(p => p.y);
     expect(Math.min(...ys)).toBeCloseTo(36, 0); expect(Math.max(...ys)).toBeCloseTo(80, 0);
   });
-  it('moves words only slightly up and down, even with a measured rhythm', () => {
+  it('moves words only slightly up and down, even with learnt word samples', () => {
     const p = base(); p.words = Array.from({ length: 5 }, (_, i) => ({ id: `w${i}`, text: 'ab', strokes: letter(), cuts: [0, 20, 40], width: 40, source: 'pen' as const, normalization: 3 as const, metrics: { slant: 0, baselineSpread: 12, joining: .5, spacing: 20, baseline: 80, xHeight: 46 } }));
     const n = newNote(); n.settings = { ...n.settings, profileId: 'p' }; n.renderedText = 'ab ab ab ab ab ab ab ab';
     const g = layout(n, [p]).glyphs.filter(x => x.char === 'a'), bottoms = g.map(x => Math.max(...x.strokes.flat().map(q => q.y)));

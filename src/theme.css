@@ -1093,8 +1093,8 @@ div.tr-field.small small{font-size:13px;font-weight:400;line-height:1.45;color:v
 .tr-more>summary>small{font-size:13px}
 .tr-review{grid-template-columns:minmax(0,1fr) 360px}
 
-/* Stufenmenü: Band mit allen fünf Stufen, damit klar ist, dass es weitergeht */
-.lv-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0;padding:14px 24px;list-style:none;border-bottom:1px solid var(--hs-line);background:var(--hs-bg)}
+/* Stufenmenü: Band mit allen vier Stufen, damit klar ist, dass es weitergeht */
+.lv-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0;padding:14px 24px;list-style:none;border-bottom:1px solid var(--hs-line);background:var(--hs-bg)}
 .lv-steps li{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;position:relative}
 .lv-steps li:not(:last-child)::after{content:"";position:absolute;top:14px;left:calc(50% + 18px);right:calc(-50% + 15px);height:2px;background:var(--hs-line-strong,#cfccc4)}
 .lv-steps li.done:not(:last-child)::after{background:var(--hs-ink)}
@@ -1152,7 +1152,7 @@ button.st-row:hover,.st-details summary:hover{background:#fbfaf7}
 .st-about{display:none}
 @media (max-width:760px){.st-body{grid-template-columns:1fr}.st-nav{display:none}.st-about{display:block}.st-scroll{padding:16px 14px 24px}}
 
-/* Einrichtung: alle fünf Stufen in der Seitenleiste */
+/* Einrichtung: alle vier Stufen in der Seitenleiste */
 .guided-steps .stage-list{display:flex;flex-direction:column;gap:4px;margin:12px 0 10px;padding:0;list-style:none}
 .guided-steps .stage-list li{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:14px;color:var(--hs-muted)}
 .guided-steps .stage-list li span{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--hs-line-strong,#cfccc4);background:#fff;font-size:12px;font-weight:700}

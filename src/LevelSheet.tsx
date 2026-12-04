@@ -1,15 +1,15 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, PenLine, Play, RotateCcw, ScanLine, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, PenLine, Play, RotateCcw, X } from 'lucide-react';
 import { Training } from './Training';
 import { GuideLines, GuideText } from './Guide';
 import { layout } from './engine';
-import { defaultSettings, isPunctuation, pathData, smooth, uid, type Glyph, type Note, type PairSample, type Point, type Profile, type Stroke } from './model';
-import { levels, levelsUnlocked, unlockLevels, measureRhythm, nextPairs, normalisePair, pairCoverage, PAIRS_CORE, RHYTHM_SENTENCES, SIGNS, splitPair, type LevelId } from './levels';
+import { defaultSettings, isPunctuation, pathData, smooth, type Glyph, type Note, type PairSample, type Point, type Profile, type Stroke } from './model';
+import { levels, levelsUnlocked, unlockLevels, nextPairs, normalisePair, pairCoverage, PAIRS_CORE, SIGNS, splitPair, type LevelId } from './levels';
 import { adsAvailable } from './nativeAds';
 import { adBreak } from './AdChoice';
 import { t } from './i18n';
 
-type View = { kind: 'list' } | { kind: 'letters' } | { kind: 'signs' } | { kind: 'rhythm' } | { kind: 'pairs'; keys: string[]; level: 4 | 5 };
+type View = { kind: 'list' } | { kind: 'letters' } | { kind: 'signs' } | { kind: 'pairs'; keys: string[]; level: 4 | 5 };
 type Props = { profile: Profile; update: (fn: (p: Profile) => Profile) => void; onClose: () => void; onUse: () => void };
 
 /** All stages of a handwriting in one place: what is done, what comes next, what it brings. */
@@ -27,15 +27,12 @@ export function LevelSheet({ profile, update, onClose, onUse }: Props) {
 
   if (view.kind === 'letters' || view.kind === 'signs')
     return <Training profile={profile} chars={view.kind === 'signs' ? SIGNS : undefined} onSave={saveGlyph} onRemove={removeGlyph} onBatchSave={batch} onClose={back} />;
-  if (view.kind === 'rhythm')
-    return <RhythmTraining onClose={back} onSave={(rhythm, words) => update(p => ({ ...p, rhythm, words: [...(p.words || []).filter(w => !w.id.startsWith('rhythm-')), ...words] }))} />;
   if (view.kind === 'pairs')
     return <PairTraining level={view.level} keys={view.keys} onClose={back} onSave={(key, sample) => update(p => ({ ...p, pairs: { ...p.pairs, [key]: [...(p.pairs?.[key] || []).slice(-5), sample] } }))} />;
 
   const start = (id: LevelId) => {
     if (id === 1) setView({ kind: 'letters' });
     else if (id === 2) setView({ kind: 'signs' });
-    else if (id === 3) setView({ kind: 'rhythm' });
     else if (id === 4) setView({ kind: 'pairs', level: 4, keys: PAIRS_CORE.filter(k => !profile.pairs?.[k]?.length).concat(PAIRS_CORE.every(k => profile.pairs?.[k]?.length) ? PAIRS_CORE.slice(0, 10) : []) });
     else { const keys = nextPairs(profile, 10); setView({ kind: 'pairs', level: 5, keys: keys.length ? keys : PAIRS_CORE.slice(0, 10) }); }
   };
@@ -43,18 +40,18 @@ export function LevelSheet({ profile, update, onClose, onUse }: Props) {
   const coverage = Math.round(pairCoverage(profile) * 100);
   // Sorted view: the one stage to do now, what is finished, what comes later.
   const reached = list.filter(l => l.done).length, allDone = list.every(l => l.done);
-  const next = allDone ? list[4] : basicDone ? list.find(l => !l.done) : list[0];
+  const next = allDone ? list[list.length - 1] : basicDone ? list.find(l => !l.done) : list[0];
   const finished = list.filter(l => l.done && l !== next), later = list.filter(l => !l.done && l !== next);
 
   return <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}><section className="modal lv-sheet" role="dialog" aria-modal="true" aria-labelledby="lv-title">
     <header className="lv-head"><div><span className="lv-eyebrow">{t('Handschrift')}</span><h2 id="lv-title">{profile.name}</h2></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={20} /></button></header>
-    <ol className="lv-steps" aria-label={t('Stufen')}>{list.map(l => <li key={l.id} className={l.done ? 'done' : l === next ? 'now' : ''}><span>{l.done ? <Check size={13} strokeWidth={3} /> : l.id}</span><em>{l.title}</em></li>)}</ol>
+    <ol className="lv-steps" aria-label={t('Stufen')}>{list.map(l => <li key={l.id} className={l.done ? 'done' : l === next ? 'now' : ''}><span>{l.done ? <Check size={13} strokeWidth={3} /> : l.num}</span><em>{l.title}</em></li>)}</ol>
     <div className="lv-scroll">
       {basicDone && <Preview profile={profile} reached={reached} />}
       {next && <section className="lv-group" aria-labelledby="lv-next">
         <h3 id="lv-next" className="lv-group-title">{allDone ? t('Weiter verbessern') : t('Als Nächstes')}</h3>
         <div className="lv-item lv-next">
-          <span className="lv-num">{next.id}</span>
+          <span className="lv-num">{next.num}</span>
           <div className="lv-body">
             <div className="lv-title"><strong>{next.title}</strong><span>{next.effort}</span></div>
             <p>{next.what}</p>
@@ -66,20 +63,20 @@ export function LevelSheet({ profile, update, onClose, onUse }: Props) {
               : <button className="button primary" onClick={() => start(next.id)}>{next.done ? (next.id === 5 ? 'Weitere 10' : t('Wiederholen')) : next.progress ? t('Fortsetzen') : t('Starten')}</button>}
           </div>
         </div>
-        {next.locked && <p className="lv-fine">{t('Stufe 4 und 5 schaltest du einmalig mit einem kurzen, freiwilligen Werbevideo frei. Stufe 1–3 sind immer frei.')}</p>}
+        {next.locked && <p className="lv-fine">{t('Stufe 3 und 4 schaltest du einmalig mit einem kurzen, freiwilligen Werbevideo frei. Stufe 1 und 2 sind immer frei.')}</p>}
       </section>}
       {finished.length > 0 && <section className="lv-group" aria-labelledby="lv-done">
         <h3 id="lv-done" className="lv-group-title">{t('Fertig')}</h3>
         <ul className="lv-rows done">{finished.map(l => <li key={l.id} className="lv-row">
-          <span className="lv-dot done"><Check size={14} /></span><strong>{l.id} · {l.title}</strong><span className="lv-row-meta">{l.progress}/{l.total}</span>
+          <span className="lv-dot done"><Check size={14} /></span><strong>{l.num} · {l.title}</strong><span className="lv-row-meta">{l.progress}/{l.total}</span>
           {!l.locked && <button className="text-button" onClick={() => start(l.id)}>{l.id === 5 ? 'Weitere 10' : t('Wiederholen')}</button>}
         </li>)}</ul>
       </section>}
       {later.length > 0 && <section className="lv-group" aria-labelledby="lv-later">
         <h3 id="lv-later" className="lv-group-title">{t('Danach')}</h3>
         <ul className="lv-rows">{later.map(l => <li key={l.id} className="lv-row">
-          <span className="lv-dot">{l.id}</span><strong>{l.title}</strong><span className="lv-row-meta">{l.effort}</span>
-          {!basicDone ? <span className="lv-hint">{t('Nach Stufe 1')}</span> : l.locked ? <span className="lv-hint"><Lock size={13} /> {t('mit Stufe 4')}</span> : <button className="text-button" onClick={() => start(l.id)}>{l.progress ? t('Fortsetzen') : t('Starten')}</button>}
+          <span className="lv-dot">{l.num}</span><strong>{l.title}</strong><span className="lv-row-meta">{l.effort}</span>
+          {!basicDone ? <span className="lv-hint">{t('Nach Stufe 1')}</span> : l.locked ? <span className="lv-hint"><Lock size={13} /> {t('mit Stufe 3')}</span> : <button className="text-button" onClick={() => start(l.id)}>{l.progress ? t('Fortsetzen') : t('Starten')}</button>}
         </li>)}</ul>
       </section>}
     </div>
@@ -97,7 +94,7 @@ function Preview({ profile, reached }: { profile: Profile; reached: number }) {
     return { paths: g.flatMap(x => x.strokes).map(s => pathData(s)), box: `${minX - 8} ${minY - 8} ${maxX - minX + 16} ${maxY - minY + 16}` };
   }, [profile]);
   if (!data) return null;
-  return <figure className="lv-preview"><svg viewBox={data.box} aria-label={t('Beispielsatz in deiner Handschrift')}>{data.paths.map((d, i) => <path key={i} d={d} fill="none" stroke="#1c1d21" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />)}</svg><figcaption><span>{t('So schreibt deine Handschrift gerade.')}</span><span>{reached} {t('von 5 Stufen')}</span></figcaption></figure>;
+  return <figure className="lv-preview"><svg viewBox={data.box} aria-label={t('Beispielsatz in deiner Handschrift')}>{data.paths.map((d, i) => <path key={i} d={d} fill="none" stroke="#1c1d21" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />)}</svg><figcaption><span>{t('So schreibt deine Handschrift gerade.')}</span><span>{reached} {t('von 4 Stufen')}</span></figcaption></figure>;
 }
 
 /**
@@ -146,7 +143,7 @@ function PairTraining({ keys, level, onSave, onClose }: { keys: string[]; level:
   const next = () => { if (!sample || !parts) return; onSave(key, sample); pad.clear(); setNudge([]); setMsg(t('„{k}“ gespeichert.', { k: key })); setI(n => n + 1); };
   const skip = () => { pad.clear(); setNudge([]); setMsg(t('„{k}“ übersprungen.', { k: key })); setI(n => n + 1); };
   return <div className="modal-backdrop"><section className="modal training-modal guided-training lv-train" role="dialog" aria-modal="true" aria-labelledby="pair-title">
-    <header className="modal-header"><div><span className="eyebrow">{t('STUFE {n}', { n: level })} · {level === 4 ? t('VERBINDUNGEN') : t('FEINSCHLIFF')}</span><h2 id="pair-title">{t('Buchstaben zusammen schreiben')}</h2><p>{Math.min(i, keys.length)}/{keys.length} geschafft</p></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={21} /></button></header>
+    <header className="modal-header"><div><span className="eyebrow">{t('STUFE {n}', { n: level - 1 })} · {level === 4 ? t('VERBINDUNGEN') : t('FEINSCHLIFF')}</span><h2 id="pair-title">{t('Buchstaben zusammen schreiben')}</h2><p>{Math.min(i, keys.length)}/{keys.length} geschafft</p></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={21} /></button></header>
     <div className="guided-progress"><progress max={keys.length} value={i} /><span>{Math.round(i / keys.length * 100)} %</span></div>
     {intro && !done ? <PairIntro onStart={startPairs} />
       : done ? <div className="guided-complete"><span className="complete-icon"><Check size={30} /></span><h3>{t('Diese Runde ist geschafft.')}</h3><p>{t('Deine Wörter verwenden ab jetzt diese Verbindungen so, wie du sie geschrieben hast.')}</p><div className="complete-actions"><button className="button primary" onClick={onClose}>{t('Weiter zu den Stufen')}<ChevronRight size={17} /></button></div></div>
@@ -180,21 +177,3 @@ function PairIntro({ onStart }: { onStart: () => void }) {
   </div>;
 }
 
-/** Stufe 3: three short sentences on lines; only rhythm measurements are taken from them. */
-function RhythmTraining({ onSave, onClose }: { onSave: (r: NonNullable<Profile['rhythm']>, words: NonNullable<Profile['words']>) => void; onClose: () => void }) {
-  const [touch, setTouch] = useState(false), [msg, setMsg] = useState(''), [done, setDone] = useState(false);
-  const pads = [usePad(1000, 160, touch), usePad(1000, 160, touch), usePad(1000, 160, touch)];
-  const evaluate = () => { try { const r = measureRhythm(pads.map(p => p.strokes.map(s => smooth(s)))); onSave(r.rhythm, r.words.map(w => ({ ...w, id: `rhythm-${uid()}` }))); setDone(true); } catch (e) { setMsg((e as Error).message); } };
-  return <div className="modal-backdrop"><section className="modal training-modal guided-training lv-train" role="dialog" aria-modal="true" aria-labelledby="rhythm-title">
-    <header className="modal-header"><div><span className="eyebrow">{t('STUFE 3 · SCHREIBRHYTHMUS')}</span><h2 id="rhythm-title">{t('Drei kurze Sätze')}</h2><p>{t('Schreib so, wie du sonst auch schreibst – nicht schöner.')}</p></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={21} /></button></header>
-    {done ? <div className="guided-complete"><span className="complete-icon"><Check size={30} /></span><h3>{t('Stufe 3 geschafft.')}</h3><p>{t('Wortabstand, Grundlinie und wie oft du Buchstaben verbindest kommen jetzt aus deiner Schrift. Als Nächstes: Verbindungen.')}</p><div className="complete-actions"><button className="button primary" onClick={onClose}>{t('Weiter zu den Stufen')}<ChevronRight size={17} /></button></div></div>
-      : <div className="line-route">
-        <div className="line-instructions"><div><h3>{t('Ein Satz pro Zeile')}</h3><p>{t('Lass zwischen den Wörtern so viel Platz wie sonst auch. Die Buchstaben werden hier nicht ausgeschnitten – die App misst nur deinen Rhythmus.')}</p></div><button className={`button touch-writing-toggle ${touch ? 'active' : ''}`} aria-pressed={touch} onClick={() => setTouch(t => !t)}><PenLine size={16} />{touch ? t('Finger schreibt mit') : t('Finger schreibt nicht')}</button></div>
-        {RHYTHM_SENTENCES.map((text, k) => { const p = pads[k]; return <div className="calibration-row" key={text}>
-          <div className="calibration-copy"><span>{t('Satz')} {k + 1}</span><strong>{text}</strong></div>
-          <div className="calibration-pad-wrap"><svg viewBox="0 0 1000 160" className="training-pad calibration-pad lv-line-pad" aria-label={`Satz ${k + 1}: ${text}`} {...p.handlers}><rect width={1000} height={160} fill="#fffefa" /><GuideLines x1={16} x2={984} top={34} zone={31} /><GuideText text={text} x={28} top={34} zone={31} maxWidth={900} /><Ink pad={p} width={4} /></svg><button className="icon-button clear-line" aria-label={`Letzten Strich in Satz ${k + 1} entfernen`} disabled={!p.strokes.length} onClick={() => p.setStrokes(s => s.slice(0, -1))}><RotateCcw size={17} /></button></div>
-        </div>; })}
-        <div className="training-save line-save"><button className="button" onClick={onClose}><ArrowLeft size={16} />{t('Zurück')}</button><p role="status">{msg || t('Die Auswertung bleibt vollständig auf diesem Gerät.')}</p><button className="button primary" disabled={pads.some(p => !p.strokes.length)} onClick={evaluate}><ScanLine size={17} />{t('Auswerten')}</button></div>
-      </div>}
-  </section></div>;
-}
