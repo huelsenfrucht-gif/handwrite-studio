@@ -3,7 +3,8 @@ import { LiveBanner, useLiveLecture, useLiveRunning } from './LectureSheet';
 import { Camera, Check, ChevronRight, Mic, MoreHorizontal, FolderClosed, CircleHelp, CheckCheck, CornerLeftUp, Copy, FilePlus2, Files, FolderInput, FolderPlus, LayoutGrid, List, ListFilter, Palette, Pencil, PenLine, Search, Settings, Star, Trash2, X } from 'lucide-react';
 import { FOLDER_COLORS, newNote, pathData, uid, type Folder, type Library, type Note, type Profile, type Template } from './model';
 import { firstPageLayout, resolvedDrawingInk } from './engine';
-import { t } from './i18n';
+import { locale, t } from './i18n';
+import { ask } from './ask';
 
 export type LibraryView = 'documents' | 'favorites' | 'profiles';
 type Filter = 'all' | 'notes' | 'folders';
@@ -13,7 +14,8 @@ type Item = { kind: 'folder'; folder: Folder; updated: string; name: string } | 
 const stored = (key: string, fallback: string) => { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } };
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 820px)').matches;
-const stamp = (iso: string) => { const d = new Date(iso), p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const day = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+const stamp = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 
 export function LibraryShell(props: {
   view: LibraryView; library: Library; saveStatus: string; children?: ReactNode;
@@ -59,11 +61,11 @@ export function LibraryShell(props: {
   const toggleFavorite = (item: Item) => { if (item.kind === 'folder') update(l => ({ ...l, folders: (l.folders || []).map(f => f.id === item.folder.id ? { ...f, favorite: !f.favorite, updated: now() } : f) })); else editNote(item.note.id, n => ({ ...n, favorite: !n.favorite, updated: now() })); };
   const descendants = (id: string): Set<string> => { const out = new Set([id]); let grew = true; while (grew) { grew = false; for (const f of folders) if (f.parentId && out.has(f.parentId) && !out.has(f.id)) { out.add(f.id); grew = true; } } return out; };
   const moveItem = (item: Item, target?: string) => { setMenu(null); if (item.kind === 'folder') editFolder(item.folder.id, f => ({ ...f, parentId: target })); else editNote(item.note.id, n => ({ ...n, folderId: target, updated: now() })); notify(t('„{name}“ verschoben nach {target}.', { name: item.name, target: target ? folders.find(f => f.id === target)?.name || '' : t('Dokumente') })); };
-  const duplicate = (n: Note) => { const copy = { ...structuredClone(n), id: uid(), title: `${n.title} – Kopie`, favorite: false, updated: now() }; update(l => ({ ...l, notes: [copy, ...l.notes] })); setMenu(null); notify(t('Dokument dupliziert.')); };
-  const remove = (item: Item) => {
+  const duplicate = (n: Note) => { const copy = { ...structuredClone(n), id: uid(), title: t('{name} – Kopie', { name: n.title }), favorite: false, updated: now() }; update(l => ({ ...l, notes: [copy, ...l.notes] })); setMenu(null); notify(t('Dokument dupliziert.')); };
+  const remove = async (item: Item) => {
     setMenu(null);
-    if (item.kind === 'note') { if (!confirm(t('Dokument „{name}“ löschen?', { name: item.name }))) return; update(l => { const notes = l.notes.filter(x => x.id !== item.note.id); if (!notes.length) notes.push(newNote()); return { ...l, notes, activeId: l.activeId === item.note.id ? notes[0].id : l.activeId, deleted: { ...l.deleted, [item.note.id]: now() } }; }); return; }
-    const f = item.folder; if (!confirm(t('Ordner „{name}“ löschen? Sein Inhalt wird eine Ebene nach oben verschoben, es geht nichts verloren.', { name: f.name }))) return;
+    if (item.kind === 'note') { if (!(await ask(t('Dokument „{name}“ löschen?', { name: item.name }), { ok: t('Löschen') }))) return; update(l => { const notes = l.notes.filter(x => x.id !== item.note.id); if (!notes.length) notes.push(newNote()); return { ...l, notes, activeId: l.activeId === item.note.id ? notes[0].id : l.activeId, deleted: { ...l.deleted, [item.note.id]: now() } }; }); return; }
+    const f = item.folder; if (!(await ask(t('Ordner „{name}“ löschen? Sein Inhalt wird eine Ebene nach oben verschoben, es geht nichts verloren.', { name: f.name }), { ok: t('Löschen') }))) return;
     update(l => ({ ...l, folders: (l.folders || []).filter(x => x.id !== f.id).map(x => x.parentId === f.id ? { ...x, parentId: f.parentId, updated: now() } : x), notes: l.notes.map(n => n.folderId === f.id ? { ...n, folderId: f.parentId, updated: now() } : n), deleted: { ...l.deleted, [f.id]: now() } }));
   };
   // Selection mode: pick several documents/folders, select all, delete them at once.
@@ -71,12 +73,12 @@ export function LibraryShell(props: {
   const itemId = (item: Item) => item.kind === 'folder' ? item.folder.id : item.note.id;
   const togglePick = (id: string) => setPicked(p => { const next = new Set(p); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
-  const removePicked = () => {
+  const removePicked = async () => {
     const chosen = items.filter(i => picked.has(itemId(i))); if (!chosen.length) return;
     const folderIds = new Set(chosen.filter(i => i.kind === 'folder').flatMap(i => [...descendants(itemId(i))]));
     const noteIds = new Set([...chosen.filter(i => i.kind === 'note').map(itemId), ...library.notes.filter(n => n.folderId && folderIds.has(n.folderId)).map(n => n.id)]);
     const docs = noteIds.size, dirs = chosen.filter(i => i.kind === 'folder').length;
-    if (!confirm(t('{what} löschen? Das lässt sich nicht rückgängig machen.', { what: [docs ? (docs === 1 ? t('1 Dokument') : t('{n} Dokumente', { n: docs })) : '', dirs ? t('{n} Ordner samt Inhalt', { n: dirs }) : ''].filter(Boolean).join(t(' und ')) }))) return;
+    if (!(await ask(t('{what} löschen? Das lässt sich nicht rückgängig machen.', { what: [docs ? (docs === 1 ? t('1 Dokument') : t('{n} Dokumente', { n: docs })) : '', dirs ? t('{n} Ordner samt Inhalt', { n: dirs }) : ''].filter(Boolean).join(t(' und ')) }), { ok: t('Löschen') }))) return;
     const at = now();
     update(l => { const notes = l.notes.filter(n => !noteIds.has(n.id)); if (!notes.length) notes.push(newNote()); return { ...l, notes, folders: (l.folders || []).filter(f => !folderIds.has(f.id)), activeId: notes.some(n => n.id === l.activeId) ? l.activeId : notes[0].id, deleted: { ...l.deleted, ...Object.fromEntries([...noteIds, ...folderIds].map(id => [id, at])) } }; });
     notify((docs + dirs === 1 ? t('1 Element gelöscht.') : t('{n} Elemente gelöscht.', { n: docs + dirs }))); stopSelecting();
@@ -139,7 +141,7 @@ export function LibraryShell(props: {
       </div>
       <div className="gn-caption">
         {renaming === id ? <input className="gn-rename" autoFocus defaultValue={item.name} maxLength={100} aria-label={t('Neuer Name')} onFocus={e => e.currentTarget.select()} onBlur={e => rename(item, e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }} />
-          : <div className="hs-card-info"><div className="hs-card-text"><strong>{item.name}</strong><small>{item.kind === 'folder' ? `${((c: number) => c === 1 ? t('1 Element') : t('{n} Elemente', { n: c }))(library.notes.filter(n => n.folderId === item.folder.id).length + folders.filter(f => f.parentId === item.folder.id).length)} · ` : ''}{stamp(item.updated)}</small></div><button className="hs-more gn-menu-trigger" onClick={() => setMenu(menu === id ? null : id)} aria-haspopup="menu" aria-expanded={menu === id} aria-label={`${item.name}: Aktionen`}><MoreHorizontal size={18} /></button></div>}
+          : <div className="hs-card-info"><div className="hs-card-text"><strong>{item.name}</strong><small>{item.kind === 'folder' ? `${((c: number) => c === 1 ? t('1 Element') : t('{n} Elemente', { n: c }))(library.notes.filter(n => n.folderId === item.folder.id).length + folders.filter(f => f.parentId === item.folder.id).length)} · ` : ''}{item.kind === 'folder' ? day(item.updated) : stamp(item.updated)}</small></div><button className="hs-more gn-menu-trigger" onClick={() => setMenu(menu === id ? null : id)} aria-haspopup="menu" aria-expanded={menu === id} aria-label={`${item.name}: Aktionen`}><MoreHorizontal size={18} /></button></div>}
         {menu === id && <Menu>
           <button role="menuitem" onClick={() => { setMenu(null); setRenaming(id); }}><Pencil size={16} />{t('Umbenennen')}</button>
           <button role="menuitem" onClick={() => { setMenu(null); toggleFavorite(item); }}><Star size={16} />{fav ? t('Aus Favoriten entfernen') : t('Zu Favoriten')}</button>
@@ -165,7 +167,7 @@ export function LibraryShell(props: {
       <div className="gn-side-label">{t('Ordner')}</div>
       <nav className="gn-folder-nav" onClick={() => { if (narrow()) setCollapsed(true); }}>
         {folders.filter(f => !f.parentId).sort((a, b) => a.name.localeCompare(b.name, 'de')).map(f => <button key={f.id} data-drop={f.id} className={`${view === 'documents' && path[0]?.id === f.id ? 'active' : ''} ${drag?.over === f.id ? 'drop-over' : ''}`} onClick={() => openFolder(f.id)}><i style={{ background: f.color }} />{f.name}<span className="gn-count">{library.notes.filter(n => n.folderId === f.id).length || ''}</span></button>)}
-        <button className="gn-add-folder" onClick={e => { e.stopPropagation(); createFolder(); }}><FolderPlus size={18} strokeWidth={1.7} />{t('Neuer Ordner')}</button>
+        <button className="gn-add-folder" onClick={e => { e.stopPropagation(); if (narrow()) setCollapsed(true); createFolder(); }}><FolderPlus size={18} strokeWidth={1.7} />{t('Neuer Ordner')}</button>
       </nav>
       <nav className="gn-side-foot" onClick={() => { if (narrow()) setCollapsed(true); }}>
         <button onClick={props.openSettings}><Settings size={19} strokeWidth={1.7} />{t('Einstellungen')}</button>

@@ -44,7 +44,7 @@ export function SettingsSheet(props: {
         </Group>
 
         <Group id="st-docs" title={t('Neue Dokumente')} footer={t('Gilt für neue Dokumente.')}>
-          <label className="st-row st-select"><span className="st-icon"><Type size={18} /></span><span className="st-label">{t('Standardschrift')}</span><select value={props.defaults.profileId && props.profiles.some(p => p.id === props.defaults.profileId) ? props.defaults.profileId : 'demo'} onChange={e => props.onDefaults({ profileId: e.target.value })}><option value="demo">{t('Studio-Schrift · Demo')}</option>{props.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="st-row st-select"><span className="st-icon"><Type size={18} /></span><span className="st-label">{t('Handschrift')}</span><select value={props.defaults.profileId && props.profiles.some(p => p.id === props.defaults.profileId) ? props.defaults.profileId : 'demo'} onChange={e => props.onDefaults({ profileId: e.target.value })}><option value="demo">{t('Studio-Schrift · Demo')}</option>{props.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="st-row st-select"><span className="st-icon"><PenLine size={18} /></span><span className="st-label">{t('Stiftstärke')}</span><select value={props.defaults.penWidth ?? 1.7} onChange={e => props.onDefaults({ penWidth: +e.target.value })}>{PEN_WIDTHS.map(v => <option key={v} value={v}>{v.toLocaleString(locale())} px</option>)}</select></label>
           <Stepper icon={<AlignLeft size={18} />} label={t('Textrand links')} value={props.defaults.marginLeft ?? NEW_MARGIN_LEFT_MM} min={0} max={40} step={0.5} unit="mm" onChange={v => props.onDefaults({ marginLeft: v })} />
           <Stepper icon={<AlignRight size={18} />} label={t('Textrand rechts')} value={props.defaults.marginRight ?? NEW_MARGIN_RIGHT_MM} min={0} max={40} step={0.5} unit="mm" onChange={v => props.onDefaults({ marginRight: v })} />
@@ -78,8 +78,7 @@ export function SettingsSheet(props: {
         </Group>}
 
         <Group id="st-help" title={t('Hilfe & Rechtliches')}>
-          <Row icon={<CircleHelp size={18} />} label="So funktioniert’s" onClick={props.onHelp} chevron />
-          {<Row icon={<ShieldCheck size={18} />} label={t('Datenschutzerklärung')} onClick={() => window.open(`${SITE}datenschutz.html`, '_blank')} chevron />}
+          <Row icon={<CircleHelp size={18} />} label={t('So funktioniert’s')} onClick={props.onHelp} chevron />
           <Row icon={<Mail size={18} />} label={t('Hilfe & Kontakt')} onClick={() => window.open(`${SITE}support.html`, '_blank')} chevron />
           <Row icon={<FileText size={18} />} label={t('Nutzungsbedingungen')} onClick={() => window.open(`${SITE}nutzungsbedingungen.html`, '_blank')} chevron />
           <Row icon={<Info size={18} />} label={t('Impressum')} onClick={() => window.open(`${SITE}impressum.html`, '_blank')} chevron />

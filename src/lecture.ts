@@ -10,6 +10,8 @@ export type Lecture = {
   duration: number; volatile?: string; passages: Passage[]; markers: number[]; hasAudio?: boolean; audioMB?: number; secondLocale?: string;
   /** Speech recognition: being prepared (first time: language download), ready, or not possible. */
   prep?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'off'; progress?: number; level?: number; missedText?: boolean;
+  /** Result of the last „KI-Analyse“ and the topic it was made for. */
+  analysis?: string; analysisTopic?: string;
 };
 /** How far away the speaker is; decides how much the quiet, distant voice is lifted. */
 export type Room = 'near' | 'classroom' | 'hall';
@@ -19,6 +21,8 @@ export const ROOMS: { id: Room; label: string; hint: string }[] = [
   { id: 'hall', label: t('Hörsaal'), hint: t('Für große Räume: hört rundum und hebt weit entfernte Stimmen stärker an.') },
 ];
 
+/** The local model for the „KI-Analyse“: downloaded once (about 1.3 GB, Wi-Fi only). */
+export type AIStatus = { available: boolean; reason: string; model: 'missing' | 'downloading' | 'checking' | 'ready'; progress: number; size: number; error: string };
 export type Availability = { available: boolean; engine: 'analyzer' | 'classic' | 'none'; reason: string; microphone: boolean; speech: boolean };
 
 type Plugin = {
@@ -34,7 +38,16 @@ type Plugin = {
   transcribeAudio(o: { id: string }): Promise<Lecture>;
   setTopic(o: { id: string; topic: string }): Promise<{ topic: string }>;
   remove(o: { id: string; audioOnly?: boolean }): Promise<void>;
+  /** „KI-Analyse“ with Apple's on-device model (Apple Intelligence). */
+  aiAvailability(): Promise<AIStatus>;
+  downloadModel(): Promise<AIStatus>;
+  cancelDownload(): Promise<void>;
+  removeModel(): Promise<void>;
+  analyze(o: { id: string; language: string; subject: string; topic: string }): Promise<{ text: string }>;
+  cancelAnalysis(): Promise<void>;
   addListener(event: 'change', fn: (l: Lecture) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'analysis', fn: (e: { id: string; progress: number }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'aiModel', fn: (e: Omit<AIStatus, 'available' | 'reason'>) => void): Promise<PluginListenerHandle>;
 };
 
 /** Native recorder (iPad app only); everything happens on the device. */

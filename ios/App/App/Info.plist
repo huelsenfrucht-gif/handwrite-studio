@@ -47,13 +47,13 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Handwritten nutzt die Kamera, um Texte, Tafelbilder und Arbeitsblätter zu fotografieren und in deine Handschrift zu übernehmen.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Handwritten nutzt das Mikrofon nur, wenn du „Transkribieren“ startest: Die App nimmt dann auf, was im Unterricht gesagt wird, und wandelt es auf diesem iPad in Text um – zum Beispiel die Erklärung deiner Lehrkraft als Mitschrift, die du danach in deiner Handschrift übernehmen kannst. Ton und Text werden nicht hochgeladen.</string>
+	<string>Handwritten nutzt das Mikrofon nur, wenn du „Mitschreiben“ startest: Die App nimmt dann auf, was im Unterricht gesagt wird, und wandelt es auf diesem Gerät in Text um – zum Beispiel die Erklärung deiner Lehrkraft als Mitschrift, die du danach in deiner Handschrift übernehmen kannst. Ton und Text werden nicht hochgeladen.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Handwritten speichert exportierte Seiten auf Wunsch in deinen Fotos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Handwritten liest Fotos von Texten, Tafelbildern und Arbeitsblättern, die du auswählst.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Die Spracherkennung wandelt deine Aufnahme direkt auf dem iPad in Text um, zum Beispiel eine Unterrichtsstunde in eine Mitschrift – ohne fremde Server.</string>
+	<string>Die Spracherkennung wandelt deine Aufnahme direkt auf dem Gerät in Text um, zum Beispiel eine Unterrichtsstunde in eine Mitschrift – ohne fremde Server.</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Damit Handwritten kostenlos bleibt, zeigt die App Werbung. Mit deiner Erlaubnis passt sie besser zu dir. Deine Texte und Handschriften werden dafür nie verwendet.</string>
 	<key>SKAdNetworkItems</key>
@@ -273,6 +273,11 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>de.vonhuelsen.handwritten.analysis</string>
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

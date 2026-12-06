@@ -4,6 +4,8 @@ import { composeWord, profileStyle } from './contextual';
 import { connect, endpoints } from './joins';
 export function random(seed: number) { let a=seed|0; return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;}; }
 export const missingGlyph: Glyph = {source:'demo',advance:58,strokes:[[{x:5,y:12},{x:46,y:12},{x:46,y:79},{x:5,y:79},{x:5,y:12}],[{x:12,y:22},{x:39,y:69}]]};
+/** Simple strokes (dashes, apostrophes, quotes, dots): the demo forms look like anyone's, so they are not reported as missing. */
+const SIMPLE_MARKS=new Set(Array.from('•-–—‐\'’‘´`"„“”‚/…·'));
 type LayoutCore={glyphs:PlacedGlyph[];highlights:Highlight[];pages:number;missing:string[];fallback:string[];originalWords:number;contextualWords:number;rasterWords:number};
 // Layout only depends on text, settings and profiles. Caching it keeps typing,
 // selecting and drawing free of lag even for long documents.
@@ -118,7 +120,7 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
      const glued=i>0&&!!sources[i-1].glue,join=i>0&&!wrapped&&!glued?joinStroke(sources[i-1],glyph,sources[i-1].advance*spacing):undefined,local=join?[...glyph.strokes,join]:glyph.strokes;
      const baseline=y+80*size+wordY+letterY;
      const strokes=local.map(stroke=>stroke.map(p=>({x:x+letterX+(p.x*cos-(p.y-80)*sin+wordOffset*(cos-1))*scale,y:baseline+((p.y-80)*cos+(p.x+wordOffset)*sin)*scale,p:p.p})));
-     const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&char!=='•';
+     const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&!SIMPLE_MARKS.has(char);
      const unsupported=glyph===missingGlyph||(!demoGlyphs[char]&&!profile?.glyphs[char]?.length&&glyph.source==='demo'&&!profile?.words?.some(w=>w.text.includes(char)));
      if(isFallback)fallback.add(char);if(unsupported)missing.add(char);
      const raster=glyph.raster?{...glyph.raster,x:x+glyph.raster.x*scale,y:y+80*size+(glyph.raster.y-80)*scale+wordY,width:glyph.raster.width*scale,height:glyph.raster.height*scale}:undefined;

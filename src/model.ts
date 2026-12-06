@@ -147,8 +147,10 @@ export function simplify(points: Stroke, tolerance = .12): Stroke {
   }
   return points.filter((_, i) => keep[i]);
 }
-const pathCache = new WeakMap<Stroke, string>();
-export function pathData(points: Stroke) { const hit = pathCache.get(points); if (hit !== undefined) return hit; let d = ''; for (let i = 0; i < points.length; i++) d += `${i ? ' L' : 'M'}${points[i].x.toFixed(1)},${points[i].y.toFixed(1)}`; if (points.length === 1) d += ' l0.01,0'; pathCache.set(points, d); return d; }
+// Cached per stroke array and its length: a stroke that is still being written grows in place
+// (same array, more points) and must not keep the path of its first point.
+const pathCache = new WeakMap<Stroke, { n: number; d: string }>();
+export function pathData(points: Stroke) { const hit = pathCache.get(points); if (hit && hit.n === points.length) return hit.d; let d = ''; for (let i = 0; i < points.length; i++) d += `${i ? ' L' : 'M'}${points[i].x.toFixed(1)},${points[i].y.toFixed(1)}`; if (points.length === 1) d += ' l0.01,0'; pathCache.set(points, { n: points.length, d }); return d; }
 // Normalise to a baseline of 80 and an x-height of 42; preserve ascenders/descenders.
 /**
  * Punctuation keeps the height at which it was written relative to the guide lines of the

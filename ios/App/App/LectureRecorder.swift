@@ -3,6 +3,7 @@ import AVFoundation
 import Speech
 import Capacitor
 import UIKit
+import BackgroundTasks
 
 /// "Transkribieren": records from the microphone and turns speech into text
 /// entirely on the device. Keeps running while the app is in the background or the
@@ -28,12 +29,23 @@ public class LectureRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "transcribeAudio", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setTopic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "aiAvailability", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "analyze", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelAnalysis", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "downloadModel", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelDownload", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "removeModel", returnType: CAPPluginReturnPromise),
     ]
+    private var analysis: Task<Void, Never>?
 
     private var session: LectureSession { LectureSession.shared }
 
     public override func load() {
         session.onChange = { [weak self] payload in self?.notifyListeners("change", data: payload) }
+        #if DEBUG
+        SampleLecture.install()
+        #endif
+        AIModel.shared.onChange = { [weak self] payload in DispatchQueue.main.async { self?.notifyListeners("aiModel", data: payload) } }
         // „Genau erkennen“ (a large speech model) was removed: free the space of a model downloaded earlier (about 0.6 GB).
         DispatchQueue.global(qos: .utility).async {
             let old = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Whisper", isDirectory: true)
@@ -107,6 +119,121 @@ public class LectureRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
             try? FileManager.default.removeItem(at: LectureStore.audio(id)); call.resolve(); return
         }
         LectureStore.remove(id: id); call.resolve()
+    }
+
+    // MARK: KI-Analyse (local model through llama.cpp, downloaded once over Wi-Fi)
+
+    @objc func aiAvailability(_ call: CAPPluginCall) { call.resolve(LessonAnalyzer.availability()) }
+
+    @objc func downloadModel(_ call: CAPPluginCall) {
+        do { try AIModel.shared.download(); call.resolve(LessonAnalyzer.availability()) } catch { call.reject(error.localizedDescription) }
+    }
+
+    @objc func cancelDownload(_ call: CAPPluginCall) { AIModel.shared.cancel(); call.resolve() }
+
+    @objc func removeModel(_ call: CAPPluginCall) { AIModel.shared.remove(); call.resolve() }
+
+    @objc func analyze(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else { call.reject("Das Transkript wurde nicht gefunden."); return }
+        let language = call.getString("language") ?? "de", subject = call.getString("subject") ?? ""
+        let topic = call.getString("topic") ?? ""
+        analysis?.cancel()
+        let background = AnalysisBackground.shared
+        background.onExpire = { [weak self] in self?.analysis?.cancel() }
+        background.begin(title: topic.isEmpty ? "KI-Analyse" : "KI-Analyse: \(topic)")
+        analysis = Task { [weak self] in
+            do {
+                let text = try await LessonAnalyzer.analyze(id: id, language: language, subject: subject) { value in
+                    background.progress(value)
+                    DispatchQueue.main.async { self?.notifyListeners("analysis", data: ["id": id, "progress": value]) }
+                }
+                background.end(success: true)
+                call.resolve(["text": text])
+            } catch is CancellationError { background.end(success: false); call.reject("Abgebrochen.")
+            } catch { background.end(success: false); call.reject(error.localizedDescription) }
+        }
+    }
+
+    @objc func cancelAnalysis(_ call: CAPPluginCall) { analysis?.cancel(); analysis = nil; call.resolve() }
+}
+
+// MARK: - KI-Analyse im Hintergrund
+
+/// Keeps the analysis going when the student switches apps or locks the iPad.
+/// iPadOS 26: a "continued processing" task, which the system shows with its progress and which may use
+/// the graphics chip on iPads that allow it. Otherwise (or without that permission) the work pauses
+/// in the background, because iOS does not let apps in the background use the graphics chip,
+/// and simply goes on when the app is back in front.
+final class AnalysisBackground {
+    static let shared = AnalysisBackground()
+    static let identifier = "de.vonhuelsen.handwritten.analysis"
+    var onExpire: (() -> Void)?
+    private let lock = NSLock()
+    private var registered = false
+    private var task: AnyObject?
+    private var finished: Bool?
+    private var gpu = false
+    private var inBackground = false
+
+    private init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in self?.set { $0.inBackground = true } }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in self?.set { $0.inBackground = false } }
+        #if canImport(llama)
+        LlamaEngine.gate = { [weak self] in try self?.waitWhileBlocked() }
+        #endif
+    }
+
+    private func set(_ change: (AnalysisBackground) -> Void) { lock.lock(); change(self); lock.unlock() }
+
+    /// True while the app is in the background and may not use the graphics chip.
+    private var blocked: Bool { lock.lock(); defer { lock.unlock() }; return inBackground && !(task != nil && gpu) }
+
+    private func waitWhileBlocked() throws {
+        while blocked {
+            if Task.isCancelled { throw CancellationError() }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+    }
+
+    func begin(title: String) {
+        set { $0.finished = nil; $0.task = nil; $0.gpu = false }
+        guard #available(iOS 26.0, *) else { return }
+        let scheduler = BGTaskScheduler.shared
+        if !registered {
+            registered = scheduler.register(forTaskWithIdentifier: Self.identifier, using: nil) { [weak self] t in self?.attach(t) }
+        }
+        let request = BGContinuedProcessingTaskRequest(identifier: Self.identifier, title: title, subtitle: "")
+        request.strategy = .fail
+        let gpuAllowed = BGTaskScheduler.supportedResources.contains(.gpu)
+        if gpuAllowed { request.requiredResources = .gpu }
+        set { $0.gpu = gpuAllowed }
+        do { try scheduler.submit(request) } catch { log("KI-Analyse: Hintergrund nicht möglich (\(error.localizedDescription))") }
+    }
+
+    @available(iOS 26.0, *)
+    private func attach(_ bgTask: BGTask) {
+        guard let t = bgTask as? BGContinuedProcessingTask else { bgTask.setTaskCompleted(success: false); return }
+        t.progress.totalUnitCount = 100
+        t.expirationHandler = { [weak self] in self?.onExpire?() }
+        lock.lock()
+        if let done = finished { lock.unlock(); t.setTaskCompleted(success: done); return }
+        task = t
+        lock.unlock()
+    }
+
+    func progress(_ value: Double) {
+        guard #available(iOS 26.0, *) else { return }
+        lock.lock(); let t = task as? BGContinuedProcessingTask; lock.unlock()
+        t?.progress.completedUnitCount = Int64(max(0, min(100, value * 100)))
+    }
+
+    func end(success: Bool) {
+        lock.lock(); finished = success; let t = task; task = nil; lock.unlock()
+        if #available(iOS 26.0, *), let t = t as? BGContinuedProcessingTask {
+            t.progress.completedUnitCount = 100
+            t.setTaskCompleted(success: success)
+        }
     }
 }
 
