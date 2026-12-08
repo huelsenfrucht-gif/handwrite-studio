@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { GOODNOTES, PAGE, paperRules, pathData, type Annotation, type Drawing, type Edit, type Field, type Note, type PlacedGlyph, type Point, type Settings, type Stroke } from './model';
+import { DOT_COLOR, dotsPath, GOODNOTES, PAGE, paperDots, paperRules, pathData, type Annotation, type Drawing, type Edit, type Field, type Note, type PlacedGlyph, type Point, type Settings, type Stroke } from './model';
 import { resolvedDrawing, resolvedRaster, resolvedStrokes, type Highlight } from './engine';
 import { readingOrder } from './worksheet';
 import { t } from './i18n';
@@ -44,7 +44,7 @@ const FieldLayer=memo(function FieldLayer({fields,page,active,editing,preview,on
 });
 const PaperRules=memo(function PaperRules({paper,lineHeight,background}:{paper:Settings['paper'];lineHeight:number;background?:string}){
  const rules=paperRules({paper,lineHeight} as Settings);
- return <><rect width="794" height="1123" fill="white"/>{background&&<image href={background} x={0} y={0} width={794} height={1123} preserveAspectRatio="none" pointerEvents="none"/>}<path d={rules.map(r=>`M${r.x1} ${r.y1.toFixed(2)}L${r.x2} ${r.y2.toFixed(2)}`).join('')} stroke={GOODNOTES.color} strokeWidth={GOODNOTES.width} fill="none" pointerEvents="none" shapeRendering="crispEdges"/></>;
+ return <><rect width="794" height="1123" fill="white"/>{background&&<image href={background} x={0} y={0} width={794} height={1123} preserveAspectRatio="none" pointerEvents="none"/>}<path d={rules.map(r=>`M${r.x1} ${r.y1.toFixed(2)}L${r.x2} ${r.y2.toFixed(2)}`).join('')} stroke={GOODNOTES.color} strokeWidth={GOODNOTES.width} fill="none" pointerEvents="none" shapeRendering="crispEdges"/>{paper==='dotted'&&<path d={dotsPath(paperDots({paper}))} fill={DOT_COLOR} pointerEvents="none"/>}</>;
 });
 type GlyphProps={g:PlacedGlyph;edit?:Edit;sel:boolean;dx:number;dy:number;color:string;penWidth:number};
 const GlyphItem=memo(function GlyphItem({g,edit,sel,dx,dy,color,penWidth}:GlyphProps){

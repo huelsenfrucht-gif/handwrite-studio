@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { GOODNOTES, HIGHLIGHT_COLORS, PAGE, paperRules, pathData, type Note, type Profile, type Library, type Template } from './model';
+import { DOT_COLOR, DOT_RADIUS, dotsPath, GOODNOTES, HIGHLIGHT_COLORS, PAGE, paperDots, paperRules, pathData, type Note, type Profile, type Library, type Template } from './model';
 import { layout, resolvedDrawingInk, resolvedRaster, resolvedStrokes } from './engine';
 import { t } from './i18n';
 type JsPDFConstructor=typeof import('jspdf').jsPDF;
@@ -18,6 +18,8 @@ async function shareNative(blob:Blob,name:string){
  const [{Filesystem,Directory},{Share}]=await Promise.all([import('@capacitor/filesystem'),import('@capacitor/share')]);
  const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
  const {uri}=await Filesystem.writeFile({path:name,data,directory:Directory.Cache});
+ // Android's share sheet cannot save a file on the device, so a backup gets its own „Speichern unter“ dialog there.
+ if(Capacitor.getPlatform()==='android'&&name.endsWith('.handwrite.json')){const {HandwriteNative}=await import('./native');await HandwriteNative.saveFile({uri,name,mime:'application/json'});return;}
  try{await Share.share({title:name,files:[uri]});}catch(e){if(!/cancel/i.test(String((e as Error)?.message||e)))throw e;}
 }
 export function safeName(name:string){return (name.replace(/[^\p{L}\p{N}\-_ ]/gu,'').trim()||t('Dokument')).slice(0,80);}
@@ -27,6 +29,7 @@ export async function createPDF(note:Note,profiles:Profile[],template?:Template)
   if(page)pdf.addPage();pdf.setFillColor('#ffffff');pdf.rect(0,0,595.28,841.89,'F');pdf.setLineWidth(GOODNOTES.width*ratio);pdf.setDrawColor(GOODNOTES.color);
   const background=note.settings.paper==='custom'?template?.pages[page]:undefined;if(background)pdf.addImage(background,'JPEG',0,0,595.28,841.89,`template-${page}`,'FAST');
   for(const r of paperRules(note.settings))pdf.line(r.x1*ratio,r.y1*ratio,r.x2*ratio,r.y2*ratio);
+  const dots=paperDots(note.settings);if(dots.length){pdf.setFillColor(DOT_COLOR);for(const d of dots)pdf.circle(d.x*ratio,d.y*ratio,DOT_RADIUS*ratio,'F');}
   // Headings marked with the highlighter: translucent bars under the handwriting.
   const bars=highlights.filter(h=>h.page===page);if(bars.length){const doc=pdf as unknown as {GState:new(o:{opacity:number})=>unknown;setGState:(g:unknown)=>void;saveGraphicsState:()=>void;restoreGraphicsState:()=>void};doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:.55}));pdf.setFillColor(note.settings.highlightColor||HIGHLIGHT_COLORS[0]);for(const b of bars)pdf.roundedRect(b.x*ratio,b.y*ratio,b.width*ratio,b.height*ratio,2,2,'F');doc.restoreGraphicsState();}
   pdf.setLineCap('round');pdf.setLineJoin('round');
@@ -41,6 +44,7 @@ export async function exportPDF(note:Note,profiles:Profile[],template?:Template)
 export function makeSVG(note:Note,profiles:Profile[],page:number,template?:Template){const {glyphs,highlights}=layout(note,profiles);const paths:string[]=[];
  const background=note.settings.paper==='custom'?template?.pages[page]:undefined;if(background)paths.push(`<image href="${background}" x="0" y="0" width="${PAGE.width}" height="${PAGE.height}" preserveAspectRatio="none"/>`);
  for(const r of paperRules(note.settings))paths.push(`<path d="M${r.x1.toFixed(2)} ${r.y1.toFixed(2)} L${r.x2.toFixed(2)} ${r.y2.toFixed(2)}" stroke="${GOODNOTES.color}" stroke-width="${GOODNOTES.width.toFixed(2)}"/>`);
+ if(note.settings.paper==='dotted')paths.push(`<path d="${dotsPath(paperDots(note.settings))}" fill="${DOT_COLOR}"/>`);
  for(const h of highlights.filter(h=>h.page===page))paths.push(`<rect x="${h.x.toFixed(1)}" y="${h.y.toFixed(1)}" width="${h.width.toFixed(1)}" height="${h.height.toFixed(1)}" rx="3" fill="${note.settings.highlightColor||HIGHLIGHT_COLORS[0]}" fill-opacity="0.55"/>`);
  for(const g of glyphs.filter(g=>g.page===page)){const raster=resolvedRaster(g,note);if(raster)paths.push(`<image id="ai-word-${g.id}" href="${raster.data}" x="${raster.x}" y="${raster.y}" width="${raster.width}" height="${raster.height}" preserveAspectRatio="none"/>`);if(g.hiddenByRaster)continue;const r=resolvedStrokes(g,note);paths.push(`<g id="letter-${g.id}" fill="none" stroke="${r.color}" stroke-width="${note.settings.penWidth}" stroke-linecap="round" stroke-linejoin="round">${r.strokes.map(s=>`<path d="${pathData(s)}"/>`).join('')}</g>`);}
  for(const a of note.annotations.filter(a=>a.page===page))paths.push(`<path d="${pathData(a.points)}" fill="none" stroke="${a.color}" stroke-width="${a.width}" stroke-linecap="round" stroke-linejoin="round"/>`);

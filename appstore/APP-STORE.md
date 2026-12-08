@@ -128,6 +128,10 @@ handschrift,schrift,arbeitsblatt,lernzettel,schule,notizen,text,pencil,mitschrif
 
 **Screenshots (iPad 13″):** die zehn Bilder aus `appstore/screenshots-ipad-13/` in der Reihenfolge der Nummern hochladen (2064 × 2752, hochkant – genau die geforderte Größe).
 
+**Screenshots (iPhone 6,9″):** die sieben Bilder aus `appstore/screenshots-iphone/` in der Reihenfolge der Nummern (1206 × 2622).
+
+Stand der Bilder: Version 1.0.8 (Design „Mandarine & Sonne“, Münzen, KI-Analyse). Die Bilder entstehen aus der Web-Vorschau mit Beispieldaten (Lenas Handschrift, Fächer-Ordner, Arbeitsblatt Reichsgründung) und werden als Tafel mit Überschrift gesetzt.
+
 **App-Icon:** ist bereits in der App enthalten (`appstore/app-icon-1024.png` nur als Vorschau).
 
 ### App-Datenschutz („Datenschutz-Etiketten“)
@@ -175,7 +179,7 @@ Bei jedem Update: in Xcode unter **App → General** die **Build-Nummer** um 1 e
 
 ## Was bereits erledigt ist
 - App-Icon 1024 × 1024 im Design „Graphit & Papier“ (ohne Transparenz, wie Apple es verlangt)
-- Nur iPad (die App ist für Apple Pencil gemacht) – damit braucht es nur iPad-Screenshots
+- iPad und iPhone (seit 1.0.3) – deshalb gibt es iPad- und iPhone-Screenshots
 - Datenschutz-Manifest (`PrivacyInfo.xcprivacy`), Tracking-Abfrage, SKAdNetwork-IDs, Kamera-/Foto-Texte
 - Verschlüsselungs-Angabe (`ITSAppUsesNonExemptEncryption = NO`)
 - Impressum, Datenschutzerklärung, Nutzungsbedingungen und Support-Seite mit echten Angaben

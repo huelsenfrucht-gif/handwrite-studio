@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Start screen before Android 12: paper with the app icon (made by scripts/make-android-icons.py). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/hs_paper" />
+    <item android:width="96dp" android:height="96dp" android:gravity="center" android:drawable="@drawable/splash_icon" />
+</layer-list>

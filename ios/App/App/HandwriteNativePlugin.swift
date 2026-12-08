@@ -37,8 +37,11 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
         if Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" { distribution = "testflight" }
         #endif
         var result: [String: Any] = ["distribution": distribution]
-        if let purposes = UserDefaults.standard.string(forKey: "IABTCF_PurposeConsents"), let first = purposes.first {
-            result["storageConsent"] = first == "1"
+        // „Nicht einwilligen“ leaves no (or an empty) purpose string: inside the EU form that also means no consent.
+        let defaults = UserDefaults.standard
+        let purposes = defaults.string(forKey: "IABTCF_PurposeConsents") ?? ""
+        if !purposes.isEmpty || defaults.integer(forKey: "IABTCF_gdprApplies") == 1 {
+            result["storageConsent"] = purposes.first == "1"
         }
         call.resolve(result)
     }

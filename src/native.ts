@@ -7,16 +7,22 @@ interface HandwriteNativePlugin {
   recognizeText(options: { image: string; languages?: string[] }): Promise<{ lines: VisionLine[] }>;
   takeSharedImages(): Promise<{ images: string[] }>;
   recognizeDocument(options: { image: string }): Promise<{ blocks: DocBlock[] }>;
-  adContext(): Promise<{ distribution: 'debug' | 'testflight' | 'appstore'; storageConsent?: boolean }>;
+  adContext(): Promise<{ distribution: 'debug' | 'testflight' | 'appstore' | 'play'; storageConsent?: boolean }>;
+  /** Android only: „Speichern unter“ for a file in the app's cache (backups). */
+  saveFile(options: { uri: string; name: string; mime: string }): Promise<{ saved: boolean }>;
   takePendingAction(): Promise<{ action?: 'new' | 'record' }>;
   teacherApp(options: { app?: string }): Promise<{ app: string }>;
 }
 
 /** The app's own Swift plugin (ios/App/App/HandwriteNativePlugin.swift). */
 export const HandwriteNative = registerPlugin<HandwriteNativePlugin>('HandwriteNative');
-// Registered in Swift (MainViewController) and present in every native build; isPluginAvailable() does not see
+// Registered in Swift (MainViewController) and present in every iOS build; isPluginAvailable() does not see
 // plugins registered that way, so all calls below are guarded with try/catch instead.
-export const hasNative = () => Capacitor.isNativePlatform();
+// True only in the iPad/iPhone app: Vision, widgets, sharing from Photos, „Mitschreiben“ and the teacher button
+// are built for iOS only. The Android app (Google Play) has only adContext (android/…/HandwriteNativePlugin.java).
+export const hasNative = () => Capacitor.getPlatform() === 'ios';
+/** Any app build (iOS or Android), as opposed to the website: ads, offline notice, saving through the share sheet. */
+export const isApp = () => Capacitor.isNativePlatform();
 
 /** Apple Vision text recognition; lines in normalised image coordinates (top-left origin). */
 export async function visionText(canvas: HTMLCanvasElement): Promise<VisionLine[] | null> {

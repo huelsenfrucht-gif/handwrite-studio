@@ -1,6 +1,7 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { hasNative } from './native';
 import { locale, t } from './i18n';
+import { defaultSettings, newNote, type Library, type LectureDoc, type Note } from './model';
 
 /** One recognised passage, in seconds of recorded audio (pauses do not count). */
 export type Passage = { start: number; end: number; text: string };
@@ -38,7 +39,9 @@ type Plugin = {
   transcribeAudio(o: { id: string }): Promise<Lecture>;
   setTopic(o: { id: string; topic: string }): Promise<{ topic: string }>;
   remove(o: { id: string; audioOnly?: boolean }): Promise<void>;
-  /** „KI-Analyse“ with Apple's on-device model (Apple Intelligence). */
+  /** Writes a transcript from the library back to the device (after loading a backup), unless it is there already. */
+  restore(o: { lesson: Lecture }): Promise<void>;
+  /** „KI-Analyse“ with the local language model (downloaded once, runs on the device). */
   aiAvailability(): Promise<AIStatus>;
   downloadModel(): Promise<AIStatus>;
   cancelDownload(): Promise<void>;
@@ -104,4 +107,60 @@ export function lectureText(l: Lecture, opts: { times: boolean; marks?: boolean 
   const topic = l.topic?.trim();
   const body = paragraphs(l).map(p => `${opts.times ? `[${timeOfDay(l.startedAt, p.start)}] ` : ''}${p.marked && opts.marks !== false ? `${t('Wichtig:')} ` : ''}${p.text}`);
   return [head, ...(topic ? ['', `${t('Thema')}: ${topic}`] : []), '', ...body.flatMap((b, i) => i ? ['', b] : [b])].join('\n').slice(0, 100000);
+}
+
+// MARK: Transcripts in the library
+
+/** The library note of a transcript has a fixed id, so saving it again updates the same document. */
+export const transcriptNoteId = (lectureId: string) => `tr-${lectureId}`;
+/** What of a lesson is kept in the library (the text, the marks, topic and analysis; no sound). */
+export function lectureDoc(l: Lecture): LectureDoc {
+  const d: LectureDoc = { id: l.id!, duration: Math.max(0, l.duration || 0), passages: l.passages.map(p => ({ start: p.start, end: p.end, text: p.text })), markers: [...(l.markers || [])] };
+  for (const k of ['startedAt', 'locale', 'room', 'subject', 'topic', 'secondLocale', 'analysis', 'analysisTopic'] as const) if (l[k] !== undefined && l[k] !== '') (d as Record<string, unknown>)[k] = l[k];
+  return d;
+}
+/** A transcript from the library as a finished lesson (for the transcript screen). */
+export const docLecture = (d: LectureDoc): Lecture => ({ ...d, room: d.room as Room | undefined, state: 'stopped', hasAudio: false });
+/** Short title for the library: the topic, otherwise „Transkript Mo., 07.12.2026, 13:27“. */
+export const transcriptTitle = (l: Pick<Lecture, 'startedAt' | 'topic'>) => (l.topic?.trim() || lectureTitle(l)).slice(0, 200);
+const same = (a: LectureDoc, b: LectureDoc) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Puts a transcript into the library or updates it there. A transcript deleted from the library stays deleted. */
+export function upsertTranscript(lib: Library, l: Lecture): Library {
+  if (!l.id || (!l.passages.length && !l.topic)) return lib;
+  const id = transcriptNoteId(l.id), doc = lectureDoc(l), old = lib.notes.find(n => n.id === id);
+  if (!old && lib.deleted?.[id]) return lib;
+  const text = lectureText(l, { times: false }).slice(0, 100000);
+  if (old?.lecture && same(old.lecture, doc)) return lib;
+  if (old) {
+    // A title the student chose in the library stays; the automatic one follows the topic.
+    const auto = old.lecture ? transcriptTitle(old.lecture) : old.title;
+    const note: Note = { ...old, title: old.title === auto ? transcriptTitle(l) : old.title, text, lecture: doc, updated: new Date().toISOString() };
+    return { ...lib, notes: lib.notes.map(n => n.id === id ? note : n) };
+  }
+  const when = l.startedAt ? new Date(l.startedAt + (l.duration || 0) * 1000) : new Date();
+  const note: Note = { id, title: transcriptTitle(l), text, renderedText: '', settings: { ...defaultSettings }, edits: {}, annotations: [], drawings: [], updated: when.toISOString(), lecture: doc };
+  return { ...lib, notes: [note, ...lib.notes] };
+}
+/** Removes a transcript from the library (and remembers it, so a later sync does not bring it back). */
+export function dropTranscript(lib: Library, lectureId: string): Library {
+  const id = transcriptNoteId(lectureId);
+  const notes = lib.notes.filter(n => n.id !== id);
+  if (!notes.length) notes.push(newNote());
+  return { ...lib, notes, activeId: notes.some(n => n.id === lib.activeId) ? lib.activeId : notes[0].id, deleted: { ...lib.deleted, [id]: new Date().toISOString() } };
+}
+
+/** The text so far of a running or finished lesson (for copying). */
+export function plainText(l: Pick<Lecture, 'passages' | 'markers' | 'volatile'>) {
+  const parts = paragraphs(l).map(p => p.text);
+  const v = l.volatile?.trim(); if (v) parts.push(v[0].toLocaleUpperCase() + v.slice(1));
+  return parts.join('\n\n');
+}
+/** Copies text; falls back to a hidden text field where the clipboard API is missing. */
+export async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* older WebKit: below */ }
+  try {
+    const el = document.createElement('textarea'); el.value = text; el.setAttribute('readonly', ''); el.style.position = 'fixed'; el.style.opacity = '0';
+    document.body.append(el); el.select(); const ok = document.execCommand('copy'); el.remove(); return ok;
+  } catch { return false; }
 }

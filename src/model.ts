@@ -19,7 +19,7 @@ export type Profile = { id: string; name: string; created: string; updated?: str
   rhythm?: Rhythm;
   /** Stufe 4–5 unlocked (once, by a voluntary video). */
   unlocked?: boolean };
-export type Paper = 'lined' | 'grid' | 'blank' | 'custom';
+export type Paper = 'lined' | 'grid' | 'dotted' | 'blank' | 'custom';
 /** A user's own paper (image or PDF pages, e.g. a worksheet) as A4 JPEG data URLs. */
 export type Template = { id: string; name: string; pages: string[]; created: string };
 export type Settings = { size: number; lineHeight: number; wordSpacing: number; variation: number; color: string; penWidth: number; paper: Paper; profileId: string; seed: number; templateId?: string; templatePages?: number;
@@ -48,7 +48,14 @@ export type Field = { id: string; page: number; x: number; y: number; width: num
   role?: 'header';
   /** Found as an empty table cell or above an answer line; drawn by hand otherwise. */
   kind?: 'cell' | 'line' };
-export type Note = { id: string; folderId?: string; favorite?: boolean; title: string; text: string; renderedText: string; settings: Settings; edits: Record<string, Edit>; annotations: Annotation[]; drawings?: Drawing[]; fields?: Field[]; updated: string };
+/** A saved lesson transcript („Mitschreiben“), kept in the library like a document so it can go into folders. */
+export type LectureDoc = { id: string; startedAt?: number; duration: number; locale?: string; room?: string; subject?: string; topic?: string; secondLocale?: string;
+  passages: { start: number; end: number; text: string }[]; markers: number[];
+  /** The last „KI-Analyse“ and the topic it was made for. */
+  analysis?: string; analysisTopic?: string };
+export type Note = { id: string; folderId?: string; favorite?: boolean; title: string; text: string; renderedText: string; settings: Settings; edits: Record<string, Edit>; annotations: Annotation[]; drawings?: Drawing[]; fields?: Field[]; updated: string;
+  /** Set for transcripts: the note opens the transcript screen instead of the studio. */
+  lecture?: LectureDoc };
 export type Folder = { id: string; name: string; color: string; parentId?: string; favorite?: boolean; created: string; updated: string };
 export type Library = { version: 1; profiles: Profile[]; notes: Note[]; activeId: string; templates?: Template[]; folders?: Folder[];
   /** Deleted item ids with deletion time, so a sync does not bring them back. */
@@ -94,7 +101,7 @@ export type Rule = { x1: number; y1: number; x2: number; y2: number };
 export function textLines(s: Settings) {
   const minimum = Math.max(PAGE.margin * .55, s.size * .8 + 16);
   if (s.paper === 'lined') { const k = Math.max(0, Math.ceil((minimum - GOODNOTES.firstLine) / s.lineHeight - 1e-6)); return { first: GOODNOTES.firstLine + k * s.lineHeight, last: GOODNOTES.lastLine + 1 }; }
-  if (s.paper === 'grid') { const k = Math.ceil((PAGE.margin + s.size * .8 - GOODNOTES.gridFirst) / GOODNOTES.gridPitch); return { first: GOODNOTES.gridFirst + k * GOODNOTES.gridPitch, last: PAGE.height - 30 }; }
+  if (s.paper === 'grid' || s.paper === 'dotted') { const k = Math.ceil((PAGE.margin + s.size * .8 - GOODNOTES.gridFirst) / GOODNOTES.gridPitch); return { first: GOODNOTES.gridFirst + k * GOODNOTES.gridPitch, last: PAGE.height - 30 }; }
   return { first: PAGE.margin + s.size * .8, last: PAGE.height - PAGE.margin * .6 };
 }
 const ruleCache = new Map<string, Rule[]>();
@@ -106,6 +113,16 @@ export function paperRules(s: Settings): Rule[] {
   if (s.paper === 'grid') { for (let y = GOODNOTES.gridFirst; y < PAGE.height; y += GOODNOTES.gridPitch) rules.push({ x1: 0, x2: PAGE.width, y1: y, y2: y }); for (let x = GOODNOTES.gridFirst; x < PAGE.width; x += GOODNOTES.gridPitch) rules.push({ x1: x, x2: x, y1: 0, y2: PAGE.height }); }
   if (ruleCache.size > 30) ruleCache.clear(); ruleCache.set(key, rules); return rules;
 }
+/** Dotted paper: one dot on every crossing of the grid (same pitch as squared paper). */
+export const DOT_RADIUS = .9 * PT, DOT_COLOR = '#b4b6b8';
+let dotCache: { x: number; y: number }[] | null = null;
+export function paperDots(s: Pick<Settings, 'paper'>): { x: number; y: number }[] {
+  if (s.paper !== 'dotted') return [];
+  if (!dotCache) { dotCache = []; for (let y = GOODNOTES.gridFirst; y < PAGE.height; y += GOODNOTES.gridPitch) for (let x = GOODNOTES.gridFirst; x < PAGE.width; x += GOODNOTES.gridPitch) dotCache.push({ x, y }); }
+  return dotCache;
+}
+/** All dots as one SVG path of small circles. */
+export const dotsPath = (dots: { x: number; y: number }[], r = DOT_RADIUS) => dots.map(d => `M${(d.x - r).toFixed(2)} ${d.y.toFixed(2)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
 export const defaultSettings: Settings = { ...GOODNOTES_STANDARD, variation: 100, penWidth: 1.7, color: '#000000', profileId: 'demo', seed: 42 };
 export function newNote(title = t('Unbenanntes Dokument'), defaults?: Library['defaults']): Note { return { id: uid(), title, text: '', renderedText: '', settings: { ...defaultSettings, marginLeft: defaults?.marginLeft ?? NEW_MARGIN_LEFT_MM, marginRight: defaults?.marginRight ?? NEW_MARGIN_RIGHT_MM, lineStartShift: defaults?.lineStartShift ?? DEFAULT_LINE_START_SHIFT, ...(defaults?.profileId ? { profileId: defaults.profileId } : {}), ...(defaults?.penWidth ? { penWidth: defaults.penWidth } : {}), ...(defaults?.size ? { size: defaults.size } : {}), ...(defaults?.lineHeight ? { lineHeight: defaults.lineHeight } : {}), ...(defaults?.wordSpacing ? { wordSpacing: defaults.wordSpacing } : {}), ...(defaults?.letterSpacing ? { letterSpacing: defaults.letterSpacing } : {}), ...(defaults?.messiness ? { messiness: defaults.messiness } : {}) }, edits: {}, annotations: [], drawings: [], updated: new Date().toISOString() }; }
 export function initialLibrary(): Library {

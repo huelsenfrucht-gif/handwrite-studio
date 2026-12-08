@@ -29,6 +29,7 @@ public class LectureRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "transcribeAudio", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setTopic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "aiAvailability", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "analyze", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelAnalysis", returnType: CAPPluginReturnPromise),
@@ -119,6 +120,18 @@ public class LectureRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
             try? FileManager.default.removeItem(at: LectureStore.audio(id)); call.resolve(); return
         }
         LectureStore.remove(id: id); call.resolve()
+    }
+
+    /// A transcript from the library (e.g. after loading a backup on a new iPad) is written back, so topic and analysis work again.
+    @objc func restore(_ call: CAPPluginCall) {
+        guard var lesson = call.getObject("lesson"), let id = lesson["id"] as? String, !id.isEmpty,
+              id.range(of: "^[A-Za-z0-9-]{1,80}$", options: .regularExpression) != nil else { call.reject("Das Transkript wurde nicht gefunden."); return }
+        if LectureStore.load(id) == nil {
+            for key in ["state", "hasAudio", "audioMB", "volatile", "level", "prep", "progress"] { lesson[key] = nil }
+            lesson["state"] = "stopped"
+            guard LectureStore.save(lesson as [String: Any], id: id) else { call.reject("Das Transkript konnte nicht gespeichert werden."); return }
+        }
+        call.resolve()
     }
 
     // MARK: KI-Analyse (local model through llama.cpp, downloaded once over Wi-Fi)

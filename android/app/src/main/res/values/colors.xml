@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- „Graphit & Papier“ (see AGENTS.md): ink, sidebar, paper. -->
+<resources>
+    <color name="hs_ink">#1C1D21</color>
+    <color name="hs_sidebar">#202125</color>
+    <color name="hs_paper">#F4F3EF</color>
+    <color name="colorPrimary">#202125</color>
+    <color name="colorPrimaryDark">#1C1D21</color>
+    <color name="colorAccent">#F6DC6B</color>
+</resources>

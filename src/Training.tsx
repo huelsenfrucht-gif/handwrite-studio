@@ -1,76 +1,194 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { success, tap } from './haptics';
-import NumberFlow from '@number-flow/react';
-import type { PointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, Check, ListChecks, PenLine, RotateCcw, ScanLine, X } from 'lucide-react';
-import { CALIBRATION_LINES, extractCalibrationAlphabet } from './calibration';
+import { ArrowLeft, ArrowRight, Check, CircleCheck, PenLine, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import { GuideLines, GuideText } from './Guide';
 import { hasOwnGlyph, isPunctuation, normalise, normaliseOnLines, pathData, smooth, type Glyph, type Point, type Profile, type Stroke } from './model';
 import { t } from './i18n';
 
-const BASIC='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-type Route='choose'|'line'|'letters';
-type Props={profile:Profile;onSave:(char:string,g:Glyph)=>void;onRemove:(char:string,g:Glyph)=>void;onBatchSave:(glyphs:Record<string,Glyph[]>)=>void;onClose:()=>void;
- /** Stufe 2: other characters (digits, signs) instead of a–z/A–Z. */
- chars?:string;};
+const BASIC = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const SIGNS = '0123456789.,!?:-()äöüßÄÖÜ';
+/** After the pen is lifted for this long, the letter is saved and the next one comes. */
+const AUTO_MS = 1600;
+const W = 600, H = 250;
 
-export function Training({profile,onSave,onRemove,onBatchSave,onClose,chars}:Props){
- const SET=chars||BASIC,signs=!!chars;
- const firstMissing=()=>Array.from(SET).find(c=>!hasOwnGlyph(profile,c))||SET[0];
- const [route,setRoute]=useState<Route>('letters'),[char,setChar]=useState(firstMissing),[repeat,setRepeat]=useState(false);
- const [allowTouch,setAllowTouch]=useState(false);
- // Every save of this session, newest last: "Zurück" undoes them one by one.
- const [history,setHistory]=useState<{char:string;glyph:Glyph}[]>([]),[editing,setEditing]=useState(false),[pass,setPass]=useState(1);
- const [strokes,setStrokes]=useState<Stroke[]>([]),[live,setLive]=useState<Stroke>([]);
- const [lineStrokes,setLineStrokes]=useState<Stroke[][]>(()=>CALIBRATION_LINES.map(()=>[])),[lineLive,setLineLive]=useState<Stroke>([]);
- const [message,setMessage]=useState('');
- const pad=useRef<SVGSVGElement>(null),linePads=useRef<(SVGSVGElement|null)[]>([]),current=useRef<{line:number;stroke:Stroke}|null>(null);
- const learned=Array.from(SET).filter(c=>hasOwnGlyph(profile,c)),complete=learned.length===SET.length&&!repeat&&!editing;
- // Stufe 1 counts the chosen name as the first step, so the bar never starts empty.
- const head=signs?0:1;
- // A stage just finished: a short, felt confirmation.
- useEffect(()=>{if(complete)success();},[complete]);
- const point=(clientX:number,clientY:number,pressure:number,el:SVGSVGElement,w:number,h:number):Point=>{const svgPoint=el.createSVGPoint();svgPoint.x=clientX;svgPoint.y=clientY;const p=svgPoint.matrixTransform(el.getScreenCTM()!.inverse());return{x:Math.max(0,Math.min(w,p.x)),y:Math.max(0,Math.min(h,p.y)),p:pressure||.5};};
- const points=(e:PointerEvent<SVGSVGElement>,el:SVGSVGElement,w:number,h:number):Point[]=>{const native=e.nativeEvent,coalesced=typeof native.getCoalescedEvents==='function'?native.getCoalescedEvents():[],events=coalesced.length?coalesced:[native];return events.map(event=>point(event.clientX,event.clientY,event.pressure,el,w,h));};
- const append=(target:Stroke,incoming:Point[])=>{for(const p of incoming){const last=target.at(-1);if(!last||Math.hypot(p.x-last.x,p.y-last.y)>.2)target.push(p);}};
- const back=()=>{setRoute('choose');setMessage('');setRepeat(false);};
- const save=()=>{try{const glyph=isPunctuation(char)?normaliseOnLines(strokes.map(s=>smooth(s)),'pen',144,98):normalise(strokes.map(s=>smooth(s)),char,'pen'),index=SET.indexOf(char);onSave(char,glyph);tap();setHistory(h=>[...h,{char,glyph}]);setStrokes([]);setLive([]);if(repeat){if(index<25){const next=SET[index+1];setChar(next);setMessage(t('„{a}“ als weitere Variante gespeichert. Jetzt „{b}“ schreiben.',{a:char,b:next}));}else{setRepeat(false);setEditing(false);setMessage(t('Durchlauf {n} ist gespeichert.',{n:pass}));}}else{const remaining=Array.from(SET).filter(c=>c!==char&&!hasOwnGlyph(profile,c));if(remaining.length){const after=remaining.find(c=>SET.indexOf(c)>index)||remaining[0];setChar(after);setMessage(t('„{a}“ gespeichert. Jetzt „{b}“ schreiben.',{a:char,b:after}));}else{setEditing(false);setMessage(t('Geschafft. Deine Grundschrift ist vollständig.'));}}}catch(e){setMessage((e as Error).message);}};
- // Back: undo the most recent save of this session and rewrite that letter.
- // Without a save to undo, it simply moves to the previous letter.
- const goBack=()=>{const last=history.at(-1);setStrokes([]);setLive([]);setRoute('letters');setEditing(true);if(last){onRemove(last.char,last.glyph);setHistory(h=>h.slice(0,-1));setChar(last.char);setMessage(t('Zurück bei „{c}“. Die zuletzt gespeicherte Variante wurde entfernt – schreib sie neu.',{c:last.char}));return;}const i=SET.indexOf(char);if(i>0){setChar(SET[i-1]);setMessage(t('Zurück bei „{c}“. Speichern fügt eine weitere Variante hinzu.',{c:SET[i-1]}));}};
- const jump=(c:string)=>{setChar(c);setStrokes([]);setLive([]);setEditing(true);setMessage(hasOwnGlyph(profile,c)?t('„{c}“ hat schon {n} Variante(n). Speichern fügt eine weitere hinzu.',{c,n:profile.glyphs[c].filter(g=>g.source==='pen').length}):t('Schreibe „{c}“.',{c}));};
- const analyzeLine=()=>{try{const glyphs=extractCalibrationAlphabet(lineStrokes.map(line=>line.map(s=>smooth(s))));onBatchSave(glyphs);setMessage(t('Alle 52 Klein- und Großbuchstaben wurden übernommen.'));}catch(e){setMessage((e as Error).message);}};
- const canWrite=(e:PointerEvent<SVGSVGElement>)=>e.pointerType!=='touch'||allowTouch;
- const lineDown=(line:number,e:PointerEvent<SVGSVGElement>)=>{if(e.button!==0||!canWrite(e))return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);current.current={line,stroke:[]};append(current.current.stroke,points(e,e.currentTarget,1000,300));setLineLive([...current.current.stroke]);};
- const lineMove=(line:number,e:PointerEvent<SVGSVGElement>)=>{if(current.current?.line!==line)return;e.preventDefault();append(current.current.stroke,points(e,e.currentTarget,1000,300));setLineLive([...current.current.stroke]);};
- const lineUp=(line:number,e:PointerEvent<SVGSVGElement>)=>{if(current.current?.line!==line)return;append(current.current.stroke,points(e,e.currentTarget,1000,300));const done=current.current.stroke;current.current=null;setLineStrokes(rows=>rows.map((row,i)=>i===line?[...row,done]:row));setLineLive([]);};
- const letterDown=(e:PointerEvent<SVGSVGElement>)=>{if(e.button!==0||!canWrite(e))return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);current.current={line:-1,stroke:[]};append(current.current.stroke,points(e,e.currentTarget,600,250));setLive([...current.current.stroke]);};
- const letterMove=(e:PointerEvent<SVGSVGElement>)=>{if(current.current?.line!==-1)return;e.preventDefault();append(current.current.stroke,points(e,e.currentTarget,600,250));setLive([...current.current.stroke]);};
- const letterUp=(e:PointerEvent<SVGSVGElement>)=>{if(current.current?.line!==-1)return;append(current.current.stroke,points(e,e.currentTarget,600,250));const done=current.current.stroke;current.current=null;setStrokes(saved=>[...saved,done]);setLive([]);};
- return <div className="modal-backdrop"><section className="modal training-modal guided-training" role="dialog" aria-modal="true" aria-labelledby="train-title">
-  <header className="modal-header"><div><span className="eyebrow">{signs?t('STUFE 2 · ZAHLEN & ZEICHEN'):t('STUFE 1 · GRUNDSCHRIFT')}</span><h2 id="train-title">{signs?t('Zahlen und Zeichen'):t('Deine Schrift erfassen')}</h2><p>{profile.name} · {learned.length}/{SET.length} {signs?t('Zeichen'):t('Klein- und Großbuchstaben')} {t('fertig')}</p></div><button className="icon-button" aria-label={t('Einrichtung schließen')} onClick={onClose}><X size={21}/></button></header>
-  <div className="guided-progress"><progress max={SET.length+head} value={learned.length+head}/><span><NumberFlow value={Math.round((learned.length+head)/(SET.length+head)*100)} suffix=" %"/></span></div>
-  {complete&&signs?<div className="guided-complete"><span className="complete-icon"><Check size={30}/></span><h3>{t('Stufe 2 geschafft.')}</h3><p>{t('Zahlen, Satzzeichen und Umlaute kommen jetzt aus deiner eigenen Schrift. Als Nächstes: Verbindungen.')}</p><div className="complete-actions"><button className="button primary" onClick={onClose}>{t('Weiter zu den Stufen')}<ArrowRight size={17}/></button></div></div>:complete?<Complete pass={pass} canGoBack={history.length>0} onBack={goBack} onClose={onClose} onRepeat={()=>{const next=pass+1;setPass(next);setRepeat(true);setRoute('letters');setChar('a');setMessage(t('Durchlauf {n}: Schreibe jeden Kleinbuchstaben noch einmal natürlich.',{n:next}));}}/>:route==='choose'?<RouteChoice onLine={()=>{setRoute('line');setMessage('');}} onLetters={()=>{setRoute('letters');setChar(firstMissing());setMessage('');}}/>:route==='line'?<div className="line-route">
-   <button className="text-button route-back" onClick={back}><ArrowLeft size={15}/>{t('Anderen Weg wählen')}</button>
-   <div className="line-instructions"><div><h3>{t('Sechs extra kurze Zeilen')}</h3><p>{t('Nur die Namen schreiben – keine Füllsätze. Damit erfasst du a–z und A–Z mit möglichst wenig Schreibarbeit.')}</p></div><button className={`button touch-writing-toggle ${allowTouch?'active':''}`} aria-pressed={allowTouch} onClick={()=>setAllowTouch(value=>!value)}><PenLine size={16}/>{allowTouch?t('Finger schreibt mit'):t('Finger schreibt nicht')}</button></div>
-   {CALIBRATION_LINES.map((text,line)=><div className="calibration-row" key={text}>
-    <div className="calibration-copy"><span>{t('Zeile')} {line+1}</span><strong>{text}</strong></div>
-    <div className="calibration-pad-wrap"><svg ref={el=>{linePads.current[line]=el;}} viewBox="0 0 1000 300" preserveAspectRatio="none" className="training-pad calibration-pad" aria-label={`Kalibrierzeile ${line+1}: ${text}`} onContextMenu={e=>e.preventDefault()} onPointerDown={e=>lineDown(line,e)} onPointerMove={e=>lineMove(line,e)} onPointerUp={e=>lineUp(line,e)} onPointerCancel={()=>{current.current=null;setLineLive([]);}}>
-     <rect width={1000} height={300} fill="#fffefa"/><GuideLines x1={24} x2={976} top={45} zone={70}/><GuideText text={text} x={40} top={45} zone={70} maxWidth={920}/>
-     {!lineStrokes[line].length&&current.current?.line!==line&&<text x={500} y={174} textAnchor="middle" fill="#b9b6ad" fontSize={19}>{t('Viel Platz für deine natürliche Schreibweise')}</text>}
-     {[...lineStrokes[line],...(current.current?.line===line?[lineLive]:[])].filter(s=>s.length).map((s,i)=><path key={i} d={pathData(s)} fill="none" stroke="#1c1d21" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round"/>)}
-    </svg><button className="icon-button clear-line" title={t('Letzten Strich entfernen')} aria-label={`Letzten Strich in Zeile ${line+1} entfernen`} disabled={!lineStrokes[line].length} onClick={()=>setLineStrokes(rows=>rows.map((row,i)=>i===line?row.slice(0,-1):row))}><RotateCcw size={17}/></button></div>
-   </div>)}
-   <div className="training-save line-save"><p role="status">{message||t('Die Auswertung bleibt vollständig auf diesem Gerät.')}</p><button className="button primary" disabled={lineStrokes.some(row=>!row.length)} onClick={analyzeLine}><ScanLine size={17}/>{t('Zeilen auswerten')}</button></div>
-  </div>:<div className="guided-body">
-   <aside className="guided-steps"><strong>{t('Deine Stufen')}</strong><ol className="stage-list">{['Grundschrift',t('Zahlen & Zeichen'),t('Verbindungen'),t('Feinschliff')].map((t,i)=><li key={t} className={i===(signs?1:0)?'active':i<(signs?1:0)?'done':''}><span>{i+1}</span>{t}</li>)}</ol><p className="stage-hint">{signs?t('Danach: Verbindungen.'):t('Danach geht es mit Stufe 2 weiter. Jede Stufe macht deine Schrift echter.')}</p><p>{t('Speichern wechselt automatisch zum nächsten Buchstaben.')}</p><p>{t('Tippe auf einen Buchstaben, um ihn (nochmal) zu schreiben.')}</p><div className="mini-alphabet">{Array.from(SET).map(c=><button type="button" key={c} title={t('„{c}“ schreiben',{c})} aria-label={`Buchstabe ${c} schreiben`} onClick={()=>jump(c)} className={c===char?'active':hasOwnGlyph(profile,c)?'done':''}>{c}</button>)}</div></aside>
-   <div className="training-main"><div className="letter-prompt"><div><span>{repeat?t('Durchlauf {n} · weitere Variante',{n:pass}):signs?t('Schreibe jetzt dieses Zeichen'):t('Schreibe jetzt diesen Buchstaben')}</span><strong>{char}</strong></div></div>
-    <svg ref={pad} viewBox="0 0 600 250" className="training-pad" aria-label={t('Zeichenfläche für {k}',{k:char})} onContextMenu={e=>e.preventDefault()} onPointerDown={letterDown} onPointerMove={letterMove} onPointerUp={letterUp} onPointerCancel={()=>{current.current=null;setLive([]);}}><rect width={600} height={250} fill="#fffefa"/><GuideLines x1={25} x2={575} top={52} zone={46}/><GuideText text={char} cx={300} top={52} zone={46}/>{!strokes.length&&!live.length&&<text x={300} y={232} textAnchor="middle" fill="#a19e96" fontSize={11}>{t('Mit Stift oder Maus schreiben · Finger scrollt')}</text>}{[...strokes,live].filter(s=>s.length).map((s,i)=><path key={i} d={pathData(s)} fill="none" stroke="#1c1d21" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>
-    <div className="pad-actions"><span>{t('Groß und natürlich schreiben.')}</span><button className="text-button" disabled={!strokes.length} onClick={()=>setStrokes(s=>s.slice(0,-1))}><RotateCcw size={15}/>{t('Letzten Strich entfernen')}</button></div><div className="training-save"><button className="button" onClick={goBack} disabled={!history.length&&SET.indexOf(char)<=0} title={t('Zum vorherigen Buchstaben – die letzte Speicherung wird rückgängig gemacht')}><ArrowLeft size={16}/>{t('Zurück')}</button><p role="status">{message||t('Noch {n} Zeichen.',{n:Math.max(0,SET.length-learned.length)})}</p><button className="button primary" onClick={save} disabled={!strokes.length}><PenLine size={17}/>{t('Speichern & weiter')}</button></div>
-   </div>
-  </div>}
- </section></div>;
+type Props = {
+  profile: Profile;
+  onSave: (char: string, g: Glyph) => void;
+  onRemove: (char: string, g: Glyph) => void;
+  onClose: () => void;
+  /** Stufe 2: digits, signs and umlauts instead of a–z/A–Z. */
+  chars?: string;
+  /** Improve: every character of Stufe 1 and 2, tap one, look at its versions, delete or add. Nothing jumps on. */
+  mode?: 'learn' | 'improve';
+  start?: string;
+};
+
+const pens = (p: Profile, c: string) => (p.glyphs[c] || []).filter(g => g.source === 'pen');
+
+/** One letter in the writer's own handwriting (the newest version), small. */
+export function GlyphMark({ glyph, className }: { glyph: Glyph; className?: string }) {
+  const w = Math.max(20, glyph.advance + 6);
+  return <svg className={className} viewBox={`-3 -8 ${w} 124`} aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round">{glyph.strokes.map((s, i) => <path key={i} d={pathData(s)} />)}</g></svg>;
 }
 
-function Complete({pass,canGoBack,onBack,onClose,onRepeat}:{pass:number;canGoBack:boolean;onBack:()=>void;onClose:()=>void;onRepeat:()=>void}){return <div className="guided-complete"><span className="complete-icon"><Check size={30}/></span><h3>{t('Stufe 1 geschafft.')}</h3><p>{t('Deine Grundschrift ist bereit. In der Stufenübersicht geht es weiter: Zahlen und Verbindungen machen deine Schrift Schritt für Schritt echter.')}</p><div className="complete-actions">{canGoBack&&<button className="button" onClick={onBack}><ArrowLeft size={16}/>{t('Letzten Buchstaben korrigieren')}</button>}<button className="button" onClick={onRepeat}><RotateCcw size={16}/>{t('Noch ein Durchlauf a–z')}{pass>1?` (${pass+1}.)`:''}</button><button className="button primary" onClick={onClose}>{t('Weiter zu den Stufen')}<ArrowRight size={17}/></button></div></div>;}
-function RouteChoice({onLine,onLetters}:{onLine:()=>void;onLetters:()=>void}){return <div className="route-choice"><div className="route-intro"><h3>{t('Wie möchtest du deine Schrift erfassen?')}</h3><p>{t('Beide Wege erfassen Klein- und Großbuchstaben. Fotos und Originalwörter werden nicht als Buchstabenquelle verwendet.')}</p></div><div className="route-cards"><button className="route-card" onClick={onLine}><span className="route-icon"><ScanLine size={27}/></span><span><strong>{t('Sechs extra kurze Zeilen')}</strong><em>{t('Schneller · Trennung kann danebenliegen')}</em><small>{t('Kurze Namen erfassen a–z und A–Z gemeinsam – ohne zusätzliche Füllwörter.')}</small></span></button><button className="route-card recommended-route" onClick={onLetters}><span className="route-icon"><ListChecks size={27}/></span><span><strong>{t('a–z und A–Z einzeln')}</strong><em>{t('Empfohlen · beste Qualität')}</em><small>{t('Speichern springt weiter, „Zurück“ korrigiert. Beliebig viele Durchläufe für a–z.')}</small></span></button></div></div>;}
+/**
+ * Stufe 1 (a–z, A–Z), Stufe 2 (digits and signs) and „Buchstaben verbessern“.
+ * One screen, nothing to scroll: write the letter, lift the pen – it is saved and the next one comes.
+ * Everything is saved right away; „Fertig“ only closes.
+ */
+export function Training({ profile, onSave, onRemove, onClose, chars, mode = 'learn', start }: Props) {
+  const improve = mode === 'improve', signs = !!chars && !improve;
+  const SET = improve ? BASIC + SIGNS : chars || BASIC;
+  const firstMissing = () => Array.from(SET).find(c => !hasOwnGlyph(profile, c)) || SET[0];
+  const [char, setChar] = useState(() => start && SET.includes(start) ? start : improve ? SET[0] : firstMissing());
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [writing, setWriting] = useState(false);
+  const [message, setMessage] = useState('');
+  const [touch, setTouch] = useState(false);
+  // A further pass through a–z after the stage is finished (more natural variation).
+  const [repeat, setRepeat] = useState(false), [pass, setPass] = useState(1);
+  const [finished, setFinished] = useState(false);
+  // Saves of this session, newest last: „Zurück“ takes them back one by one.
+  const [history, setHistory] = useState<{ char: string; glyph: Glyph }[]>([]);
+  // The auto-save countdown (0 → 1) after the pen was lifted.
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const cur = useRef<Stroke | null>(null), livePath = useRef<SVGPathElement>(null), frame = useRef(0), timer = useRef(0), tick = useRef(0);
+  const strokesRef = useRef(strokes); strokesRef.current = strokes;
+  const charRef = useRef(char); charRef.current = char;
+
+  const learned = Array.from(SET).filter(c => hasOwnGlyph(profile, c)).length;
+  const missing = Array.from(SET).filter(c => !hasOwnGlyph(profile, c));
+  const complete = !improve && !repeat && (finished || !missing.length);
+  useEffect(() => { if (complete) success(); }, [complete]);
+  useEffect(() => () => { clearTimeout(timer.current); cancelAnimationFrame(tick.current); cancelAnimationFrame(frame.current); }, []);
+
+  const stopCountdown = () => { clearTimeout(timer.current); cancelAnimationFrame(tick.current); setCountdown(null); };
+  const glyphFrom = (c: string, s: Stroke[]) => isPunctuation(c) ? normaliseOnLines(s.map(x => smooth(x)), 'pen', 144, 98) : normalise(s.map(x => smooth(x)), c, 'pen');
+  /** Saves what is on the pad for this character; returns false when there is nothing to save. */
+  const store = (c: string, s: Stroke[]) => {
+    if (!s.some(x => x.length)) return false;
+    try { const glyph = glyphFrom(c, s); onSave(c, glyph); setHistory(h => [...h, { char: c, glyph }]); return true; }
+    catch (e) { setMessage((e as Error).message); return false; }
+  };
+  const clearPad = () => { stopCountdown(); setStrokes([]); };
+  /** Where to go after `c`: the next missing one (learning), the next letter (another pass) or stay (improving). */
+  const after = (c: string) => {
+    const i = SET.indexOf(c);
+    if (improve) return c;
+    if (repeat) { const order = BASIC.slice(0, 26); const k = order.indexOf(c); return k >= 0 && k < 25 ? order[k + 1] : null; }
+    const rest = Array.from(SET).filter(x => x !== c && !hasOwnGlyph(profile, x));
+    return rest.find(x => SET.indexOf(x) > i) || rest[0] || null;
+  };
+  const commit = () => {
+    const c = charRef.current, s = strokesRef.current;
+    stopCountdown();
+    if (!store(c, s)) return;
+    tap(); setStrokes([]);
+    const next = after(c);
+    if (improve) { setMessage(t('Neue Version von „{c}“ gespeichert.', { c })); return; }
+    if (next === null) { if (repeat) { setRepeat(false); setMessage(t('Durchlauf {n} ist gespeichert.', { n: pass })); } setFinished(true); return; }
+    setChar(next); setMessage('');
+  };
+  const skip = () => { const next = after(char); stopCountdown(); setStrokes([]); if (next && next !== char) setChar(next); else if (!improve) { const i = SET.indexOf(char); setChar(SET[(i + 1) % SET.length]); } };
+  /** Another letter from the overview: what is on the pad is saved first. */
+  const jump = (c: string) => { if (c === char) return; store(char, strokes); stopCountdown(); setStrokes([]); setFinished(false); setChar(c); setMessage(''); };
+  /** Back: takes back the last save of this session and writes that letter again. */
+  const goBack = () => {
+    stopCountdown(); setStrokes([]);
+    const last = history.at(-1);
+    if (last) { onRemove(last.char, last.glyph); setHistory(h => h.slice(0, -1)); setChar(last.char); setFinished(false); setMessage(t('„{c}“ noch einmal schreiben.', { c: last.char })); return; }
+    const i = SET.indexOf(char); if (i > 0) setChar(SET[i - 1]);
+  };
+  const close = () => { store(char, strokes); stopCountdown(); onClose(); };
+
+  // Pen input: the stroke being written goes straight into its path, the rest through React.
+  const point = (e: PointerEvent<SVGSVGElement>): Point[] => {
+    const el = e.currentTarget, n = e.nativeEvent, evs = typeof n.getCoalescedEvents === 'function' && n.getCoalescedEvents().length ? n.getCoalescedEvents() : [n];
+    const m = el.getScreenCTM()?.inverse(); if (!m) return [];
+    return evs.map(ev => { const p = el.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const q = p.matrixTransform(m); return { x: Math.max(0, Math.min(W, q.x)), y: Math.max(0, Math.min(H, q.y)), p: ev.pressure || .5 }; });
+  };
+  const add = (s: Stroke, ps: Point[]) => { for (const p of ps) { const l = s.at(-1); if (!l || Math.hypot(p.x - l.x, p.y - l.y) > .2) s.push(p); } };
+  const draw = () => { if (frame.current) return; frame.current = requestAnimationFrame(() => { frame.current = 0; livePath.current?.setAttribute('d', cur.current?.length ? pathData(cur.current) : ''); }); };
+  const startCountdown = () => {
+    stopCountdown();
+    const t0 = performance.now();
+    const step = () => { const v = Math.min(1, (performance.now() - t0) / AUTO_MS); setCountdown(v); if (v < 1) tick.current = requestAnimationFrame(step); };
+    tick.current = requestAnimationFrame(step);
+    timer.current = window.setTimeout(commit, AUTO_MS);
+  };
+  const down = (e: PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0 || (e.pointerType === 'touch' && !touch)) return;
+    e.preventDefault(); stopCountdown(); setMessage('');
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    cur.current = []; add(cur.current, point(e)); draw(); setWriting(true);
+  };
+  const move = (e: PointerEvent<SVGSVGElement>) => { if (!cur.current) return; e.preventDefault(); add(cur.current, point(e)); draw(); };
+  const up = (e: PointerEvent<SVGSVGElement>) => {
+    if (!cur.current) return;
+    add(cur.current, point(e)); const done = cur.current; cur.current = null;
+    if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; livePath.current?.setAttribute('d', '');
+    setWriting(false);
+    if (done.length) { const next = [...strokesRef.current, done]; strokesRef.current = next; setStrokes(next); startCountdown(); }
+  };
+  const cancel = () => { cur.current = null; livePath.current?.setAttribute('d', ''); setWriting(false); };
+
+  const done = useMemo(() => strokes.filter(s => s.length).map(s => pathData(s)), [strokes]);
+  const versions = pens(profile, char);
+  const total = SET.length, pct = Math.round(learned / total * 100);
+  const title = improve ? t('Buchstaben verbessern') : signs ? t('Zahlen & Zeichen') : t('Grundschrift');
+  const eyebrow = improve ? t('Deine Handschrift') : signs ? t('Stufe 2 von 4') : t('Stufe 1 von 4');
+  const prompt = improve ? t('Tippe links auf ein Zeichen. Schreib es neu oder lösche Versionen, die dir nicht gefallen.')
+    : repeat ? t('Durchlauf {n}: jeden Kleinbuchstaben noch einmal ganz natürlich.', { n: pass })
+      : versions.length ? t('Schreib eine weitere Version oder lösche eine, die dir nicht gefällt.') : signs ? t('Schreibe dieses Zeichen.') : t('Schreibe diesen Buchstaben.');
+
+  return <div className="modal-backdrop hw-backdrop"><section className="hw-sheet" role="dialog" aria-modal="true" aria-labelledby="hw-title">
+    <header className="hw-head">
+      <div className="hw-titles"><span className="hw-eyebrow">{eyebrow}</span><h2 id="hw-title">{title}</h2></div>
+      {!improve && <div className="hw-progress" aria-label={t('{a} von {b} geschafft', { a: learned, b: total })}><span className="hw-bar"><i style={{ width: `${Math.max(2, pct)}%` }} /></span><b>{learned}/{total}</b></div>}
+      <span className="hw-saved"><CircleCheck size={16} />{t('Wird automatisch gespeichert')}</span>
+      <button className="hw-done" onClick={close}><Check size={17} />{t('Fertig')}</button>
+    </header>
+    <div className="hw-body">
+      <aside className="hw-side" aria-label={t('Alle Zeichen')}>
+        <p className="hw-side-note">{improve ? t('Tippe auf ein Zeichen, um es zu verbessern.') : t('Tippe auf ein Zeichen, um es (noch mal) zu schreiben. Du musst nicht alles auf einmal schaffen: Alles Geschriebene bleibt gespeichert.')}</p>
+        <div className={`hw-grid ${improve ? 'wide' : ''}`}>{Array.from(SET).map(c => { const g = pens(profile, c).at(-1); return <button key={c} className={`${c === char ? 'on' : ''} ${g ? 'has' : ''}`} onClick={() => jump(c)} aria-label={t('„{c}“ schreiben', { c })} aria-current={c === char}>
+          {g ? <GlyphMark glyph={g} /> : <span>{c}</span>}<small>{c}</small></button>; })}</div>
+      </aside>
+      <main className="hw-main">
+        {complete ? <div className="hw-complete">
+          <span className="hw-complete-icon"><Check size={30} /></span>
+          <h3>{signs ? t('Stufe 2 geschafft.') : t('Stufe 1 geschafft. Deine Schrift ist bereit.')}</h3>
+          <p>{signs ? t('Zahlen, Satzzeichen und Umlaute kommen jetzt aus deiner Schrift.') : t('Du kannst ab jetzt in deiner Handschrift schreiben. Die weiteren Stufen sind freiwillig und machen die Schrift noch echter.')}</p>
+          <div className="hw-complete-actions">
+            {!signs && <button className="button" onClick={() => { const next = pass + 1; setPass(next); setRepeat(true); setFinished(false); setChar('a'); setMessage(''); }}><RotateCcw size={16} />{t('Noch ein Durchlauf a–z')}</button>}
+            <button className="button primary" onClick={close}>{t('Weiter')}<ArrowRight size={17} /></button>
+          </div>
+          <small>{t('Einzelne Buchstaben verbessern: links antippen und neu schreiben.')}</small>
+        </div> : <>
+          <div className="hw-prompt">
+            <strong className="hw-char" aria-live="polite">{char}</strong>
+            <div className="hw-prompt-text"><span>{prompt}</span>{versions.length > 0 && <small>{versions.length === 1 ? t('1 Version gespeichert') : t('{n} Versionen gespeichert', { n: versions.length })}</small>}</div>
+            {versions.length > 0 && <div className="hw-versions" aria-label={t('Deine Versionen')}>{versions.map((g, i) => <span key={i} className="hw-version"><GlyphMark glyph={g} /><button aria-label={t('Version {n} löschen', { n: i + 1 })} onClick={() => { tap(); onRemove(char, g); setMessage(t('Version gelöscht.')); }}><X size={12} strokeWidth={3} /></button></span>)}</div>}
+          </div>
+          <div className="hw-pad-wrap">
+            <svg className="training-pad hw-pad" viewBox={`0 0 ${W} ${H}`} aria-label={t('Zeichenfläche für {k}', { k: char })} onContextMenu={e => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
+              <rect width={W} height={H} fill="#fffefa" />
+              <GuideLines x1={25} x2={575} top={52} zone={46} /><GuideText text={char} cx={300} top={52} zone={46} />
+              {!strokes.length && !writing && <text x={300} y={234} textAnchor="middle" fill="#a19e96" fontSize={11}>{touch ? t('Mit Stift oder Finger schreiben') : t('Mit dem Stift schreiben')}</text>}
+              <g fill="none" stroke="#1c1d21" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">{done.map((d, i) => <path key={i} d={d} />)}<path ref={livePath} /></g>
+            </svg>
+          </div>
+          <div className="hw-actions">
+            <button className="button" onClick={goBack} disabled={!history.length && SET.indexOf(char) <= 0}><ArrowLeft size={16} />{t('Zurück')}</button>
+            <button className="hw-icon" onClick={() => { stopCountdown(); setStrokes(s => s.slice(0, -1)); }} disabled={!strokes.length} aria-label={t('Letzten Strich entfernen')} title={t('Letzten Strich entfernen')}><RotateCcw size={18} /></button>
+            <button className="hw-icon" onClick={clearPad} disabled={!strokes.length} aria-label={t('Alles wegradieren')} title={t('Alles wegradieren')}><Trash2 size={18} /></button>
+            <button className={`hw-touch ${touch ? 'on' : ''}`} aria-pressed={touch} onClick={() => setTouch(v => !v)}><PenLine size={15} />{t('Mit Finger')}</button>
+            <p role="status" className="hw-status">{message || (strokes.length ? (countdown !== null ? t('Kurz warten – wird gespeichert …') : '') : improve ? '' : touch ? t('Kurz loslassen, dann geht es von selbst weiter.') : t('Setz den Stift kurz ab, dann geht es von selbst weiter.'))}</p>
+            {strokes.length ? <button className="button primary hw-next" onClick={commit} style={{ ['--p' as string]: `${Math.round((countdown || 0) * 100)}%` }}>{improve ? <><Sparkles size={16} />{t('Speichern')}</> : <>{t('Weiter')}<ArrowRight size={17} /></>}</button>
+              : !improve && <button className="button hw-next" onClick={skip}>{t('Überspringen')}<ArrowRight size={16} /></button>}
+          </div>
+        </>}
+      </main>
+    </div>
+  </section></div>;
+}

@@ -5,7 +5,7 @@ import { t } from './i18n';
  * fixed English buttons ("Cancel"/"Ok"). This one matches the app's design and language.
  * Resolves true for the confirming button (or Enter), false for Abbrechen, Escape or a tap outside.
  */
-export function ask(message: string, options: { ok?: string } = {}): Promise<boolean> {
+export function ask(message: string, options: { ok?: string; cancel?: string } = {}): Promise<boolean> {
   if (typeof document === 'undefined') return Promise.resolve(false);
   return new Promise(resolve => {
     const before = document.activeElement as HTMLElement | null;
@@ -24,7 +24,7 @@ export function ask(message: string, options: { ok?: string } = {}): Promise<boo
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'hs-ask-cancel';
-    cancel.textContent = t('Abbrechen');
+    cancel.textContent = options.cancel || t('Abbrechen');
     const confirm = document.createElement('button');
     confirm.type = 'button';
     confirm.className = 'hs-ask-ok';

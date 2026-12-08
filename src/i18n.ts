@@ -4,6 +4,7 @@
  * Changing the language reloads the app, so every text (also module-level ones) is fresh.
  */
 import { EN } from './i18n.en';
+import { forAndroid, isAndroid } from './device';
 
 export type Lang = 'de' | 'en';
 const KEY = 'hs-lang';
@@ -27,6 +28,7 @@ export function setLang(next: Lang) {
 }
 
 const missing = new Set<string>();
+const android = isAndroid();
 /** Translate a German UI text. */
 export function t(de: string, vars?: Record<string, string | number>): string {
   let s = de;
@@ -35,6 +37,7 @@ export function t(de: string, vars?: Record<string, string | number>): string {
     if (en !== undefined) s = en;
     else if (import.meta.env?.DEV && !missing.has(de)) { missing.add(de); console.warn('[i18n] missing:', de); }
   }
+  if (android) s = forAndroid(s, lang === 'en');
   return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
 }
 /** Singular/plural helper: t1(n, 'Dokument', 'Dokumente') → "1 Dokument" / "3 Dokumente" (translated). */

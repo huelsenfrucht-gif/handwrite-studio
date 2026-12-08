@@ -8,10 +8,13 @@
     "build": "tsc -b && vite build && node scripts/copy-vendor.mjs && node scripts/precache.mjs",
     "test": "vitest run",
     "ios": "npm run build && npx cap sync ios && npx cap open ios",
-    "ios:sync": "npm run build && npx cap sync ios"
+    "ios:sync": "npm run build && npx cap sync ios",
+    "android:bundle": "sh scripts/android-build.sh bundle",
+    "android:debug": "sh scripts/android-build.sh debug"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.3.0",
+    "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.2",
     "@capacitor/filesystem": "^8.1.5",
     "@capacitor/haptics": "^8.0.2",

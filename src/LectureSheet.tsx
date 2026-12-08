@@ -1,17 +1,24 @@
 import { firm, success, tap } from './haptics';
 import NumberFlow from '@number-flow/react';
+import { Mascot } from './Mascot';
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AlertTriangle, AudioLines, ChevronDown, ChevronLeft, ChevronRight, Download, Mic, Pause, PenLine, Play, RotateCw, Save, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { AlertTriangle, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Mic, Pause, PenLine, Play, RotateCw, Sparkles, Star, Trash2, X } from 'lucide-react';
 import { download, safeName } from './export';
 import { adsAvailable } from './nativeAds';
 import { adBreak } from './AdChoice';
-import { clock, LANGUAGES, LectureRecorder, lectureDocumentTitle, lectureSupported, lectureText, lectureTitle, paragraphs, ROOMS, timeOfDay, type AIStatus, type Availability, type Lecture, type Room } from './lecture';
+import { clock, copyText, LANGUAGES, LectureRecorder, lectureDocumentTitle, lectureSupported, lectureText, lectureTitle, paragraphs, plainText, ROOMS, timeOfDay, type AIStatus, type Availability, type Lecture, type Room } from './lecture';
 import { SUBJECTS, subjectTerms } from './subjects';
 import { getLang, locale as uiLocale, t } from './i18n';
 import { ask } from './ask';
 import { forDevice } from './device';
 
-type Props = { onClose: () => void; onDocument: (title: string, text: string) => void; notify?: (s: string) => void };
+type Props = { onClose: () => void; onDocument: (title: string, text: string) => void; notify?: (s: string) => void;
+  /** A transcript was made or changed: it is kept in the library („Dokumente“). */
+  onTranscript?: (l: Lecture) => void;
+  /** The student deleted a transcript. */
+  onTranscriptDeleted?: (id: string) => void;
+  /** Opened from the library: show this transcript right away. */
+  open?: Lecture | null };
 
 /** The red stop button in the banner: the sheet opens and ends the recording right away (then shows the end screen). */
 let pendingStop = false;
@@ -84,9 +91,12 @@ function lastWords(l: Lecture) {
  * „Mitschreiben“: start, leave the app if you like, and get the spoken text as a
  * document afterwards. Speech recognition runs on the iPad; nothing is uploaded.
  */
-export function LectureSheet({ onClose, onDocument, notify }: Props) {
+export function LectureSheet({ onClose, onDocument, notify, onTranscript, onTranscriptDeleted, open }: Props) {
   const [live, setLive] = useLiveLecture();
-  const [review, setReview] = useState<Lecture | null>(null);
+  const [review, setReview] = useState<Lecture | null>(open || null);
+  const keepRef = useRef(onTranscript); keepRef.current = onTranscript;
+  /** Shows a finished lesson and keeps it in the library at once. */
+  const show = (l: Lecture) => { setReview(l); keepRef.current?.(l); };
   const [saved, setSaved] = useState<Lecture[]>([]);
   const [avail, setAvail] = useState<Availability | null>(null);
   const [locale, setLocale] = useState(() => stored('hs-tr-locale', getLang() === 'en' ? 'en-US' : 'de-DE'));
@@ -97,8 +107,10 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
   const [busy, setBusy] = useState(''), [error, setError] = useState('');
   const native = lectureSupported();
 
-  const refreshSaved = async () => { if (native) setSaved((await LectureRecorder.saved()).lessons.filter(l => l.passages.length || l.hasAudio)); };
+  const refreshSaved = async () => { if (!native) return; const lessons = (await LectureRecorder.saved()).lessons.filter(l => l.passages.length || l.hasAudio); setSaved(lessons); lessons.forEach(l => keepRef.current?.(l)); };
   useEffect(() => { void refreshSaved(); }, [native]);
+  // Opened from the library: the device may hold a newer state (e.g. an analysis that finished meanwhile).
+  useEffect(() => { if (!open?.id || !native) return; void LectureRecorder.saved().then(r => { const n = r.lessons.find(x => x.id === open.id); if (n) setReview(v => v && v.id === n.id ? { ...n, topic: v.topic ?? n.topic } : v); }).catch(() => undefined); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (native) void LectureRecorder.availability({ locale }).then(setAvail).catch(() => setAvail(null)); }, [native, locale]);
 
   const run = async (label: string, fn: () => Promise<void>) => { setBusy(label); setError(''); try { await fn(); } catch (e) { setError(forDevice(t((e as Error).message || String(e)))); } finally { setBusy(''); } };
@@ -127,27 +139,32 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
     onClose(); notify?.(t('Die Aufnahme läuft. Oben siehst du sie als Balken.'));
   });
   const stop = () => run(t('Wird abgeschlossen …'), async () => {
-    firm(); const done = await LectureRecorder.stop(); setLive(null); setReview(done);
+    firm(); const done = await LectureRecorder.stop(); setLive(null); show(done);
     // Live text was off (or not ready): recognise the recording now, quickly with the iPad's own recogniser.
-    if (done.id && done.hasAudio !== false && (!done.passages.length || done.missedText || done.secondLocale)) { setBusy(t('Text wird erkannt …')); try { setReview(await LectureRecorder.transcribeAudio({ id: done.id })); } catch { /* keep the recording; the buttons can retry */ } }
+    if (done.id && done.hasAudio !== false && (!done.passages.length || done.missedText || done.secondLocale)) { setBusy(t('Text wird erkannt …')); try { show(await LectureRecorder.transcribeAudio({ id: done.id })); } catch { /* keep the recording; the buttons can retry */ } }
   });
-  const persistTopic = async (l: Lecture) => { if (l.id) await LectureRecorder.setTopic({ id: l.id, topic: l.topic || '' }); };
-  const toDocument = (l: Lecture, opts: { times: boolean; marks: boolean }) => run(t('Wird übernommen …'), async () => {
-    onDocument(lectureDocumentTitle(l), lectureText(l, opts));
-    if (l.id) await LectureRecorder.remove({ id: l.id }).catch(() => undefined);
+  /** Transcripts from a backup may not be on this iPad yet: write them back before changing them natively. */
+  const ensureNative = async (l: Lecture) => { if (l.id && native) await LectureRecorder.restore({ lesson: l }).catch(() => undefined); };
+  const persistTopic = async (l: Lecture) => { if (!l.id) return; await ensureNative(l); await LectureRecorder.setTopic({ id: l.id, topic: l.topic || '' }); keepRef.current?.(l); };
+  // The topic is saved while typing (shortly after the last key), not only when leaving.
+  useEffect(() => { if (!review?.id) return; const l = review; const id = setTimeout(() => { void persistTopic(l).catch(() => undefined); }, 700); return () => clearTimeout(id); }, [review?.topic]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Taking the text over into a handwriting document keeps the transcript (only the sound goes).
+  const toDocument = (l: Lecture, title: string, text: string) => run(t('Wird übernommen …'), async () => {
+    await persistTopic(l).catch(() => undefined); await dropAudio(l);
+    onDocument(title, text);
   });
-  const discard = async (l: Lecture) => { if (!l.id || !(await ask(t('Dieses Transkript endgültig löschen?'), { ok: t('Löschen') }))) return; void run('', async () => { await LectureRecorder.remove({ id: l.id! }); setReview(r => r?.id === l.id ? null : r); await refreshSaved(); }); };
-  const exportText = (l: Lecture, opts: { times: boolean; marks: boolean }) => run(t('Wird exportiert …'), async () => { await persistTopic(l); await download(lectureText(l, opts), `${safeName(lectureDocumentTitle(l))}.txt`, 'text/plain'); exported.current = l.id || null; });
+  const discard = async (l: Lecture) => { if (!l.id || !(await ask(l.analysis ? t('Dieses Transkript endgültig löschen? Auch die KI-Analyse ist dann weg.') : t('Dieses Transkript endgültig löschen?'), { ok: t('Löschen') }))) return; void run('', async () => { await LectureRecorder.remove({ id: l.id! }).catch(() => undefined); onTranscriptDeleted?.(l.id!); const wasOpen = review?.id === l.id; setReview(r => r?.id === l.id ? null : r); if (wasOpen && open) onClose(); else await refreshSaved(); notify?.(t('Transkript gelöscht.')); }); };
+  // Exporting only shares a copy: the transcript stays saved.
+  const exportText = (l: Lecture, text: string) => run(t('Wird exportiert …'), async () => { await persistTopic(l).catch(() => undefined); await download(text, `${safeName(lectureDocumentTitle(l))}.txt`, 'text/plain'); });
   // Leaving the end screen keeps the text; the recording is no longer needed and is deleted right away.
-  const exported = useRef<string | null>(null);
   const dropAudio = async (l: Lecture) => { if (l.id && l.hasAudio !== false) await LectureRecorder.remove({ id: l.id, audioOnly: true }).catch(() => undefined); };
-  const keep = () => { void run(t('Wird gespeichert …'), async () => { if (review) { await persistTopic(review); await dropAudio(review); } exported.current = null; onClose(); notify?.(t('Transkript gespeichert. Du findest es unter „Mitschreiben“.')); }); };
+  const keep = () => { void run(t('Wird gespeichert …'), async () => { if (review) { await persistTopic(review).catch(() => undefined); await dropAudio(review); } const fresh = !open; onClose(); if (fresh) notify?.(t('Transkript gespeichert. Du findest es unter „Dokumente“.')); }); };
   const analyze = async (l: Lecture) => {
     if (!l.id) throw new Error(t('Das Transkript wurde nicht gefunden.'));
     await persistTopic(l); firm();
     return runAnalysis(l);
   };
-  const analysisDone = (id: string, text: string) => setReview(v => v && v.id === id ? { ...v, analysis: text, analysisTopic: v.topic?.trim() } : v);
+  const analysisDone = (id: string, text: string) => setReview(v => { if (!v || v.id !== id) return v; const next = { ...v, analysis: text, analysisTopic: v.topic?.trim() }; keepRef.current?.(next); return next; });
   // Opened from the analysis pill: show that transcript right away.
   useEffect(() => {
     const want = openRequest; if (!want || !native) return;
@@ -157,7 +174,7 @@ export function LectureSheet({ onClose, onDocument, notify }: Props) {
   useEffect(() => { if (!pendingStop) return; pendingStop = false; if (native && live) void stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const err = error && <p className="tr-error" role="alert"><AlertTriangle size={16} />{error}</p>;
-  if (native && review) return <Review lecture={review} busy={busy} error={err} onTopicChange={topic => setReview(r => r ? { ...r, topic } : r)} onBack={keep} onSave={keep} onExport={o => exportText(review, o)} onUse={o => toDocument(review, o)} onDiscard={() => discard(review)} onAnalyze={() => analyze(review)} onAnalysisDone={analysisDone} onUseAnalysis={(title, text) => onDocument(title, text)} />;
+  if (review) return <Review lecture={review} busy={busy} error={err} native={native} onTopicChange={topic => setReview(r => r ? { ...r, topic } : r)} onBack={keep} onExport={text => exportText(review, text)} onUse={(title, text) => toDocument(review, title, text)} onDiscard={() => discard(review)} onAnalyze={() => analyze(review)} onAnalysisDone={analysisDone} notify={notify} />;
 
   return <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section className="modal lv-sheet tr-sheet" role="dialog" aria-modal="true" aria-labelledby="tr-title">
@@ -175,7 +192,7 @@ function Intro(p: { liveText: boolean; setLiveText: (v: boolean) => void; avail:
   return <div className="tr-simple">
     <button className="icon-button tr-close" aria-label={t('Schließen')} onClick={p.onCancel}><X size={20} /></button>
     <div className="tr-hero">
-      <span className="tr-hero-icon"><Mic size={26} strokeWidth={1.8} /></span>
+      <Mascot mood="listen" size={84} className="tr-hero-mascot" />
       <h2 id="tr-title">{t('Neues Transkript')}</h2>
       <p>{t('Nimm den Unterricht auf. Die Aufnahme läuft im Hintergrund, auch wenn du andere Dinge machst.')}</p>
     </div>
@@ -234,48 +251,67 @@ function Recordings(p: { live: Lecture; busy: string; saved: Lecture[]; error: R
     {p.busy && <p className="tr-sub tr-busy">{p.busy}</p>}
     {p.error}
     <h3 className="tr-list-sub">{t('Gespeicherte Transkripte')}</h3>
-    {p.saved.length ? <SavedList saved={p.saved} onOpen={p.onOpen} onDelete={p.onDelete} /> : <p className="tr-sub">{t('Noch keine gespeicherten Transkripte.')}</p>}
+    {p.saved.length ? <SavedList saved={p.saved} onOpen={p.onOpen} onDelete={p.onDelete} /> : <div className="hs-mascot-card"><Mascot mood="sleep" size={64} /><div><strong>{t('Noch keine gespeicherten Transkripte.')}</strong><small>{t('Starte eine Aufnahme, dann schreibe ich für dich mit.')}</small></div></div>}
   </div>;
 }
 
 /** Foreign-language subjects: the lesson mixes German with this language. */
 const SECOND_LANGUAGE: Record<string, string> = { english: 'en-US', french: 'fr-FR', spanish: 'es-ES' };
 
-function Review(p: { lecture: Lecture; busy: string; error: ReactNode; onTopicChange: (topic: string) => void; onBack: () => void; onSave: () => void; onExport: (o: { times: boolean; marks: boolean }) => void; onUse: (o: { times: boolean; marks: boolean }) => void; onDiscard: () => void; onAnalyze: () => Promise<string>; onAnalysisDone: (id: string, text: string) => void; onUseAnalysis: (title: string, text: string) => void }) {
-  const l = p.lecture, items = paragraphs(l), empty = !items.length;
+export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; native: boolean; onTopicChange: (topic: string) => void; onBack: () => void; onExport: (text: string) => void; onUse: (title: string, text: string) => void; onDiscard: () => void; onAnalyze: () => Promise<string>; onAnalysisDone: (id: string, text: string) => void; notify?: (s: string) => void }) {
+  const l = p.lecture, items = paragraphs(l), empty = !items.length, topic = l.topic?.trim() || '';
   const [times, setTimes] = useState(false), [marks, setMarks] = useState(true), [next, setNext] = useState(false);
+  // Transcript or analysis in the big area; the analysis opens by itself when it is ready.
+  const [tab, setTab] = useState<'text' | 'ai'>(() => openRequest === l.id && l.analysis ? 'ai' : 'text');
+  const [copied, setCopied] = useState(false);
   useEffect(() => { if (!next) return; const close = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.tr-next')) setNext(false); }; document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close); }, [next]);
+  useEffect(() => { if (!l.analysis && tab === 'ai') setTab('text'); }, [l.analysis, tab]);
   const end = l.startedAt ? timeOfDay(l.startedAt, l.duration) : '';
-  return <div className="tr-screen review" role="dialog" aria-modal="true" aria-label={t('Transkript fertig')}>
+  const showingAi = tab === 'ai' && !!l.analysis;
+  const aiTitle = `${topic || lectureTitle(l)} – ${t('KI-Analyse')}`;
+  const copy = async () => {
+    const text = showingAi ? analysisPlain(l.analysis!) : lectureText(l, { times, marks });
+    if (await copyText(text)) { tap(); setCopied(true); setTimeout(() => setCopied(false), 1800); p.notify?.(showingAi ? t('KI-Analyse kopiert.') : t('Transkript kopiert.')); }
+  };
+  return <div className="tr-screen review" role="dialog" aria-modal="true" aria-label={t('Transkript')}>
     <header className="tr-top">
       <button className="tr-round ghost" onClick={p.onBack} aria-label={t('Zurück')}><ChevronLeft size={24} /></button>
+      {/* Empty recordings (no text, no topic) are not put into „Dokumente“. */}
+      {(l.passages.length > 0 || !!topic.trim()) && <span className="tr-saved-note"><Check size={15} /><span className="tr-long">{t('Gespeichert in „Dokumente“')}</span><span className="tr-short">{t('Gespeichert')}</span></span>}
       <span className="tr-gap" />
-      <button className="tr-pillbtn" onClick={p.onDiscard} disabled={!!p.busy}>{t('Verwerfen')}</button>
+      <button className="tr-pillbtn" onClick={() => void copy()} disabled={empty && !showingAi} aria-label={copied ? t('Kopiert') : t('Kopieren')}>{copied ? <Check size={16} /> : <Copy size={16} />}<span className="tr-label">{copied ? t('Kopiert') : t('Kopieren')}</span></button>
+      <button className="tr-pillbtn danger" onClick={p.onDiscard} disabled={!!p.busy} aria-label={t('Löschen')}><Trash2 size={16} /><span className="tr-label">{t('Löschen')}</span></button>
       <div className="tr-next">
         <button className="tr-pillbtn primary" onClick={() => setNext(!next)} disabled={!!p.busy} aria-haspopup="menu" aria-expanded={next}>{p.busy || t('Weiter')}<ChevronRight size={17} /></button>
         {next && <div className="tr-menu" role="menu">
-          <button role="menuitem" disabled={empty} onClick={() => { setNext(false); p.onUse({ times, marks }); }}><PenLine size={19} /><span><strong>{t('In Handschrift übernehmen')}</strong><small>{t('Als Dokument öffnen und in deiner Schrift schreiben')}</small></span></button>
-          <button role="menuitem" disabled={empty} onClick={() => { setNext(false); p.onExport({ times, marks }); }}><Download size={19} /><span><strong>{t('Als Text exportieren')}</strong><small>{t('Textdatei teilen oder in „Dateien“ sichern')}</small></span></button>
-          <button role="menuitem" onClick={() => { setNext(false); p.onSave(); }}><Save size={19} /><span><strong>{t('Speichern')}</strong><small>{t('Für später behalten')}</small></span></button>
+          <button role="menuitem" disabled={empty} onClick={() => { setNext(false); p.onUse(lectureDocumentTitle(l), lectureText(l, { times, marks })); }}><PenLine size={19} /><span><strong>{t('In Handschrift übernehmen')}</strong><small>{t('Als neues Dokument in deiner Schrift schreiben')}</small></span></button>
+          {l.analysis && <button role="menuitem" onClick={() => { setNext(false); p.onUse(aiTitle, analysisPlain(l.analysis!)); }}><Sparkles size={19} /><span><strong>{t('KI-Analyse in Handschrift')}</strong><small>{t('Die KI-Analyse als neues Dokument schreiben')}</small></span></button>}
+          <button role="menuitem" disabled={empty} onClick={() => { setNext(false); p.onExport(l.analysis ? `${lectureText(l, { times, marks })}\n\n\n${t('KI-Analyse')}\n\n${analysisPlain(l.analysis)}` : lectureText(l, { times, marks })); }}><Download size={19} /><span><strong>{t('Als Text exportieren')}</strong><small>{l.analysis ? t('Transkript und KI-Analyse als Textdatei teilen') : t('Textdatei teilen oder in „Dateien“ sichern')}</small></span></button>
         </div>}
       </div>
     </header>
     <div className="tr-review">
       <main className="tr-text">
         <div className="tr-doc">
-          <div className="tr-doc-head"><h1>{t('Transkript')} · {shortDate(l)}</h1><span>{timeOfDay(l.startedAt, 0)}{end ? `–${end}` : ''} · {clock(l.duration)} · {empty ? t('kein Text') : (items.length === 1 ? t('1 Absatz') : t('{n} Absätze', { n: items.length }))}{l.markers.length ? ` · ${t('{n} markiert', { n: l.markers.length })}` : ''}</span></div>
-          {p.busy === t('Text wird erkannt …') ? <p className="tr-hidden">{t('Der Text wird gerade aus der Aufnahme erkannt. Das dauert meist nur wenige Sekunden.')}</p> : empty && <p className="tr-hidden">{t('In dieser Aufnahme wurde kein Text erkannt.')}</p>}
-          {items.map((it, i) => <div key={i} className={`tr-para ${it.marked ? 'marked' : ''}`}><time>{timeOfDay(l.startedAt, it.start)}</time><p>{it.text}</p></div>)}
+          <div className="tr-doc-head"><h1>{topic || `${t('Transkript')} · ${shortDate(l)}`}</h1><span>{topic ? `${shortDate(l)} · ` : ''}{timeOfDay(l.startedAt, 0)}{end ? `–${end}` : ''} · {clock(l.duration)} · {empty ? t('kein Text') : (items.length === 1 ? t('1 Absatz') : t('{n} Absätze', { n: items.length }))}{l.markers.length ? ` · ${t('{n} markiert', { n: l.markers.length })}` : ''}</span></div>
+          {l.analysis && <div className="tr-tabs" role="tablist" aria-label={t('Ansicht')}>
+            <button role="tab" aria-selected={tab === 'text'} className={tab === 'text' ? 'on' : ''} onClick={() => setTab('text')}><AudioLines size={15} />{t('Transkript')}</button>
+            <button role="tab" aria-selected={tab === 'ai'} className={tab === 'ai' ? 'on' : ''} onClick={() => setTab('ai')}><Sparkles size={15} />{t('KI-Analyse')}{l.analysisTopic !== topic && <em>{t('altes Thema')}</em>}</button>
+          </div>}
+          {showingAi ? <div className="tr-ai-inline"><AnalysisText text={l.analysis!} /><p className="tr-ai-note">{forDevice(t('Erstellt von einem kleinen KI-Modell auf diesem iPad. Es kann Fehler machen, prüfe die Inhalte mit deinen Unterlagen.'))}</p></div> : <>
+            {p.busy === t('Text wird erkannt …') ? <p className="tr-hidden">{t('Der Text wird gerade aus der Aufnahme erkannt. Das dauert meist nur wenige Sekunden.')}</p> : empty && <p className="tr-hidden">{t('In dieser Aufnahme wurde kein Text erkannt.')}</p>}
+            {items.map((it, i) => <div key={i} className={`tr-para ${it.marked ? 'marked' : ''}`}><time>{timeOfDay(l.startedAt, it.start)}</time><p>{it.text}</p></div>)}
+          </>}
         </div>
       </main>
       <aside className="tr-aside">
         <section className="tr-card tr-topic-card">
           <label htmlFor="tr-topic">{t('Thema')}</label>
           <input id="tr-topic" type="text" maxLength={120} value={l.topic || ''} onChange={e => p.onTopicChange(e.target.value)} placeholder={t('z. B. Die Französische Revolution')} />
-          <small>{t('Das Thema steht im gespeicherten Transkript und wird in Handschrift übernommen.')}</small>
+          <small>{t('Das Thema ist der Name in „Dokumente“ und wird für die KI-Analyse gebraucht.')}</small>
         </section>
         <details className="tr-more">
-          <summary><span>{t('Beim Übernehmen')}</span><small>{[times && t('Uhrzeiten'), marks && t('„Wichtig:“')].filter(Boolean).join(' · ') || t('nur Text')}</small><ChevronDown size={18} /></summary>
+          <summary><span>{t('Beim Übernehmen und Kopieren')}</span><small>{[times && t('Uhrzeiten'), marks && t('„Wichtig:“')].filter(Boolean).join(' · ') || t('nur Text')}</small><ChevronDown size={18} /></summary>
           <div className="tr-more-body tr-rows">
             <label className="tr-row"><span>{t('Uhrzeiten vor Absätzen')}</span><input type="checkbox" checked={times} onChange={e => setTimes(e.target.checked)} /></label>
             <label className="tr-row"><span>{t('„Wichtig:“ vor markierten')}</span><input type="checkbox" checked={marks} onChange={e => setMarks(e.target.checked)} /></label>
@@ -284,7 +320,7 @@ function Review(p: { lecture: Lecture; busy: string; error: ReactNode; onTopicCh
         {p.error}
       </aside>
     </div>
-    <Analysis lecture={l} empty={empty} onAnalyze={p.onAnalyze} onDone={p.onAnalysisDone} onUse={p.onUseAnalysis} />
+    {p.native && <Analysis lecture={l} empty={empty} viewing={showingAi} onAnalyze={p.onAnalyze} onDone={p.onAnalysisDone} onShow={() => setTab('ai')} />}
   </div>;
 }
 
@@ -295,7 +331,8 @@ function AnalysisText({ text }: { text: string }) {
   for (const raw of text.replace(/\*\*/g, '').split('\n')) {
     const line = raw.trim(); if (!line) continue;
     const bullet = /^([-•*]|\d+[.)])\s+/.exec(line);
-    if (line.startsWith('#')) { flush(); blocks.push(<h3 key={blocks.length}>{line.replace(/^#+\s*/, '')}</h3>); }
+    if (line.startsWith('###')) { flush(); blocks.push(<h4 key={blocks.length}>{line.replace(/^#+\s*/, '')}</h4>); }
+    else if (line.startsWith('#')) { flush(); blocks.push(<h3 key={blocks.length}>{line.replace(/^#+\s*/, '')}</h3>); }
     else if (bullet) list.push(line.slice(bullet[0].length));
     else { flush(); blocks.push(<p key={blocks.length}>{line}</p>); }
   }
@@ -356,7 +393,7 @@ export function AnalysisPill({ onOpen }: { onOpen: (id: string) => void }) {
 
 /** „KI-Analyse“: the button in the bottom right corner of the end screen. Needs a topic first.
  *  The first time, the local model is downloaded (about 1.3 GB, Wi-Fi only); then the analysis starts by itself. */
-function Analysis(p: { lecture: Lecture; empty: boolean; onAnalyze: () => Promise<string>; onDone: (id: string, text: string) => void; onUse: (title: string, text: string) => void }) {
+function Analysis(p: { lecture: Lecture; empty: boolean; viewing: boolean; onAnalyze: () => Promise<string>; onDone: (id: string, text: string) => void; onShow: () => void }) {
   const l = p.lecture, topic = l.topic?.trim() || '';
   const [avail, setAvail] = useState<AIStatus | null>(null), [open, setOpen] = useState(false);
   const [hint, setHint] = useState(''), [error, setError] = useState(''), [wantRun, setWantRun] = useState(false), [adBusy, setAdBusy] = useState(false);
@@ -369,10 +406,10 @@ function Analysis(p: { lecture: Lecture; empty: boolean; onAnalyze: () => Promis
     return () => { void m.then(x => x.remove()); };
   }, []);
   // Opened from the pill: show the result (or the progress) at once.
-  useEffect(() => { if (openRequest === l.id) { openRequest = null; setOpen(true); } }, [l.id]);
+  useEffect(() => { if (openRequest === l.id) { openRequest = null; if (!l.analysis || (j && j.id === l.id && j.state !== 'done')) setOpen(true); } }, [l.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The analysis of this transcript has finished (here or while the student was elsewhere): show it.
   useEffect(() => {
-    if (mine?.state === 'done' && mine.text) { p.onDone(l.id!, mine.text); setOpen(true); clearAnalysisJob(); }
+    if (mine?.state === 'done' && mine.text) { p.onDone(l.id!, mine.text); p.onShow(); setOpen(false); clearAnalysisJob(); }
     if (mine?.state === 'error') { setError(forDevice(t(mine.error || 'Die KI-Analyse ist fehlgeschlagen. Versuche es noch einmal.'))); setOpen(true); clearAnalysisJob(); }
   }, [mine?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!hint) return; const id = setTimeout(() => setHint(''), 3500); return () => clearTimeout(id); }, [hint]);
@@ -401,7 +438,7 @@ function Analysis(p: { lecture: Lecture; empty: boolean; onAnalyze: () => Promis
       return;
     }
     if (avail && !avail.available) { tap(); setHint(forDevice(t(avail.reason))); return; }
-    if (fresh) { setOpen(true); return; }
+    if (fresh && !p.viewing) { tap(); p.onShow(); return; }
     if (model !== 'ready') { firm(); setWantRun(true); setOpen(true); return; }
     void start();
   };
@@ -413,15 +450,15 @@ function Analysis(p: { lecture: Lecture; empty: boolean; onAnalyze: () => Promis
     <button className={`tr-ai-fab ${!topic || p.empty ? 'locked' : ''} ${running || loading || adBusy ? 'running' : ''}`} aria-disabled={!topic || p.empty} disabled={adBusy} onClick={press}>
       {adBusy ? <><span className="tr-ai-spin" aria-hidden="true" />{t('Werbung …')}</> : running ? <><span className="tr-ai-spin" aria-hidden="true" /><NumberFlow value={Math.round((progress || 0) * 100)} suffix=" %" /></>
         : loading ? <><Download size={18} /><NumberFlow value={Math.round((avail?.progress || 0) * 100)} suffix=" %" /></>
-          : <><Sparkles size={19} />{fresh ? t('KI-Analyse ansehen') : t('KI-Analyse')}</>}
+          : <>{fresh && p.viewing ? <RotateCw size={18} /> : <Sparkles size={19} />}{fresh ? (p.viewing ? t('Neu analysieren') : t('KI-Analyse ansehen')) : t('KI-Analyse')}</>}
     </button>
-    {open && <div className="tr-ai-backdrop" onClick={e => { if (e.target === e.currentTarget && !running) setOpen(false); }}>
+    {open && (running || !!error || setup) && <div className="tr-ai-backdrop" onClick={e => { if (e.target === e.currentTarget && !running) setOpen(false); }}>
       <section className="tr-ai-sheet" role="dialog" aria-modal="true" aria-labelledby="tr-ai-title">
         <header><div><span className="lv-eyebrow">{t('KI-Analyse')}</span><h2 id="tr-ai-title">{topic}</h2></div>
           <button className="icon-button" aria-label={t('Schließen')} onClick={() => setOpen(false)}><X size={20} /></button></header>
         <div className="tr-ai-body">
           {running ? <div className="tr-ai-wait">
-            <span className="tr-ai-orb" aria-hidden="true"><Sparkles size={26} /></span>
+            <Mascot mood="think" size={88} />
             <strong><NumberFlow value={Math.round((progress || 0) * 100)} suffix=" %" /></strong>
             <p>{t('Die KI liest das ganze Transkript und fasst es zusammen. Bei einer langen Stunde dauert das ein paar Minuten.')}</p>
             <div className="tr-ai-bar"><i style={{ width: `${Math.max(3, (progress || 0) * 100)}%` }} /></div>
@@ -442,19 +479,20 @@ function Analysis(p: { lecture: Lecture; empty: boolean; onAnalyze: () => Promis
                   <small>{t('Danach startet die Analyse von selbst.')}</small>
                   {model === 'downloading' && <button className="tr-pillbtn" onClick={() => { tap(); setWantRun(false); void LectureRecorder.cancelDownload(); }}>{t('Anhalten')}</button>}
                 </> : <>
-                  <h3>{t('KI-Modell einmalig laden')}</h3>
-                  <p>{forDevice(t('Für die KI-Analyse lädt Handwritten einmalig ein KI-Modell auf dieses iPad (etwa {gb} GB). Danach läuft die Analyse ohne Internet, und dein Transkript wird nicht hochgeladen.', { gb }))}</p>
+                  <h3>{t('Einmal laden, dann unbegrenzt nutzen')}</h3>
+                  <p>{forDevice(t('Für die KI-Analyse lädt Handwritten ein KI-Modell auf dieses iPad (etwa {gb} GB). Das passiert nur ein einziges Mal.', { gb }))}</p>
+                  <ul className="tr-ai-perks">
+                    <li><Check size={15} />{t('Danach so viele Analysen, wie du willst')}</li>
+                    <li><Check size={15} />{t('Kostenlos, ohne Abo')}</li>
+                    <li><Check size={15} />{forDevice(t('Läuft ohne Internet, dein Transkript bleibt auf dem iPad'))}</li>
+                  </ul>
                   {avail?.error && <p className="tr-error" role="alert"><AlertTriangle size={16} />{forDevice(t(avail.error))}</p>}
                   <button className="tr-pillbtn primary" onClick={() => void fetchModel()}><Download size={16} />{t('Jetzt laden ({gb} GB)', { gb })}</button>
                   <small>{t('Nur im WLAN.')}</small>
                 </>}
               </div>
-                : l.analysis ? <><AnalysisText text={l.analysis} /><p className="tr-ai-note">{forDevice(t('Erstellt von einem kleinen KI-Modell auf diesem iPad. Es kann Fehler machen, prüfe die Inhalte mit deinen Unterlagen und überarbeite sie selbst. Für eine genauere Analyse exportiere das Transkript über „Weiter“ → „Als Text exportieren“ und schicke die Textdatei selbst einer KI deiner Wahl.'))}</p></> : null}
+                : null}
         </div>
-        {!running && !error && !setup && l.analysis && <footer>
-          <button className="tr-pillbtn" onClick={() => void start()}><RotateCw size={16} />{t('Neu analysieren')}</button>
-          <button className="tr-pillbtn primary" onClick={() => p.onUse(`${topic} – ${t('KI-Analyse')}`, analysisPlain(l.analysis!))}><PenLine size={16} />{t('In Handschrift übernehmen')}</button>
-        </footer>}
       </section>
     </div>}
   </>;
@@ -478,19 +516,24 @@ export function LiveBadge({ live, onOpen, className }: { live: Lecture; onOpen: 
 /** The bar at the top of the home screen while a transcription runs. */
 export function LiveBanner({ live, onOpen }: { live: Lecture; onOpen: () => void }) {
   const shown = useTicking(live), paused = live.state === 'paused', levels = useLevels(live, 12), words = lastWords(live);
-  const [flash, setFlash] = useState(false);
+  const [flash, setFlash] = useState(''), flashTimer = useRef(0);
+  const say = (text: string) => { clearTimeout(flashTimer.current); setFlash(text); flashTimer.current = window.setTimeout(() => setFlash(''), 2600); };
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
   const meta = [subjectLabel(live.subject), roomLabel(live.room)].filter(Boolean).join(' · ');
+  // Copies everything said so far, e.g. to paste it into a notes app during the lesson.
+  const copy = async () => { const text = plainText(live); if (!text) { tap(); say(t('Noch kein Text zum Kopieren.')); return; } if (await copyText(text)) { tap(); say(t('Text bis jetzt kopiert.')); } };
   const act = (fn: () => Promise<unknown>) => { void fn().catch(() => undefined); };
   return <div className={`tr-banner ${paused ? 'paused' : ''}`}>
     <button className="tr-banner-main" onClick={onOpen} aria-label={t('Transkripte öffnen')}>
       <span className="tr-banner-dot"><span className="tr-rec-dot" /></span>
       <span className="tr-banner-text">
         <span><strong><span className="tr-long">{paused ? t('Transkription pausiert') : t('Transkription läuft')}</span><span className="tr-short">{paused ? t('Pausiert') : t('Aufnahme läuft')}</span></strong><b>{clock(shown)}</b>{meta && <small>{meta}</small>}</span>
-        <em>{flash ? t('Stelle als wichtig markiert') : paused ? <><span className="tr-long">{t('Gerade wird nichts aufgenommen.')}</span><span className="tr-short">{t('Nimmt nichts auf.')}</span></> : words || (live.prep === 'off' ? t('Nimmt auf · Live-Text aus, der Text kommt nach dem Beenden') : live.prep === 'loading' ? t('Spracherkennung wird vorbereitet, der Ton wird schon aufgenommen.') : t('Wartet auf Sprache …'))}</em>
+        <em>{flash ? flash : paused ? <><span className="tr-long">{t('Gerade wird nichts aufgenommen.')}</span><span className="tr-short">{t('Nimmt nichts auf.')}</span></> : words || (live.prep === 'off' ? t('Nimmt auf · Live-Text aus, der Text kommt nach dem Beenden') : live.prep === 'loading' ? t('Spracherkennung wird vorbereitet, der Ton wird schon aufgenommen.') : t('Wartet auf Sprache …'))}</em>
       </span>
       <span className="tr-banner-wave" aria-hidden="true">{levels.map((v, i) => <i key={i} style={{ height: `${Math.round(4 + v * 24)}px` }} />)}</span>
     </button>
-    <button className="tr-round small" aria-label={t('Stelle als wichtig markieren')} disabled={paused} onClick={() => act(async () => { await LectureRecorder.mark(); setFlash(true); setTimeout(() => setFlash(false), 1600); })}><Star size={18} /></button>
+    <button className="tr-round small" aria-label={t('Stelle als wichtig markieren')} disabled={paused} onClick={() => act(async () => { await LectureRecorder.mark(); say(t('Stelle als wichtig markiert')); })}><Star size={18} /></button>
+    <button className="tr-round small" aria-label={t('Text bis jetzt kopieren')} title={t('Text bis jetzt kopieren')} onClick={() => void copy()}><Copy size={17} /></button>
     <button className="tr-round small" aria-label={paused ? t('Fortsetzen') : t('Pausieren')} onClick={() => act(() => paused ? LectureRecorder.resume() : LectureRecorder.pause())}>{paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} fill="currentColor" />}</button>
     <button className="tr-stop small" aria-label={t('Aufnahme beenden')} title={t('Beenden')} onClick={() => { requestStop(); onOpen(); }}><span /></button>
   </div>;

@@ -11,7 +11,7 @@ import { adsAvailable } from './nativeAds';
 import { adBreak } from './AdChoice';
 import { t } from './i18n';
 
-type View = { kind: 'list' } | { kind: 'letters' } | { kind: 'signs' } | { kind: 'pairs'; keys: string[]; level: 4 | 5 };
+type View = { kind: 'list' } | { kind: 'letters' } | { kind: 'signs' } | { kind: 'improve' } | { kind: 'pairs'; keys: string[]; level: 4 | 5 };
 type Props = { profile: Profile; update: (fn: (p: Profile) => Profile) => void; onClose: () => void; onUse: () => void };
 
 /** All stages of a handwriting in one place: what is done, what comes next, what it brings. */
@@ -25,10 +25,9 @@ export function LevelSheet({ profile, update, onClose, onUse }: Props) {
   // Satzzeichen replace older versions (those were stretched to letter height); letters collect variants.
   const saveGlyph = (char: string, g: Glyph) => update(p => ({ ...p, glyphs: { ...p.glyphs, [char]: isPunctuation(char) ? [g] : [...(p.glyphs[char] || []).filter(item => item.source === 'pen').slice(-11), g] } }));
   const removeGlyph = (char: string, g: Glyph) => update(p => { const l = p.glyphs[char] || [], i = l.includes(g) ? l.indexOf(g) : l.map(x => x.source).lastIndexOf('pen'); return { ...p, glyphs: { ...p.glyphs, [char]: i < 0 ? l : l.filter((_, k) => k !== i) } }; });
-  const batch = (glyphs: Record<string, Glyph[]>) => update(p => ({ ...p, glyphs: { ...p.glyphs, ...glyphs } }));
 
-  if (view.kind === 'letters' || view.kind === 'signs')
-    return <Training profile={profile} chars={view.kind === 'signs' ? SIGNS : undefined} onSave={saveGlyph} onRemove={removeGlyph} onBatchSave={batch} onClose={back} />;
+  if (view.kind === 'letters' || view.kind === 'signs' || view.kind === 'improve')
+    return <Training profile={profile} chars={view.kind === 'signs' ? SIGNS : undefined} mode={view.kind === 'improve' ? 'improve' : 'learn'} onSave={saveGlyph} onRemove={removeGlyph} onClose={back} />;
   if (view.kind === 'pairs')
     return <PairTraining level={view.level} keys={view.keys} onClose={back} onSave={(key, sample) => update(p => ({ ...p, pairs: { ...p.pairs, [key]: [...(p.pairs?.[key] || []).slice(-5), sample] } }))} />;
 
@@ -47,7 +46,8 @@ export function LevelSheet({ profile, update, onClose, onUse }: Props) {
 
   return <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}><section className="modal lv-sheet" role="dialog" aria-modal="true" aria-labelledby="lv-title">
     <header className="lv-head"><div><span className="lv-eyebrow">{t('Handschrift')}</span><h2 id="lv-title">{profile.name}</h2></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={20} /></button></header>
-    <ol className="lv-steps" aria-label={t('Stufen')}>{list.map(l => <li key={l.id} className={l.done ? 'done' : l === next ? 'now' : ''}><span>{l.done ? <Check size={13} strokeWidth={3} /> : l.num}</span><em>{l.title}</em></li>)}</ol>
+    <ol className="lv-steps" aria-label={t('Stufen')}>{list.map(l => <li key={l.id} className={l.done ? 'done' : l === next ? 'now' : ''}><span>{l.done ? <Check size={13} strokeWidth={3} /> : l.num}</span><em>{l.title}</em>{l.num > 1 && !l.done && <small>{t('freiwillig')}</small>}</li>)}</ol>
+    <p className="lv-optional">{basicDone ? t('Deine Schrift ist fertig zum Schreiben. Stufe 2 bis 4 sind freiwillig: Jede macht sie noch echter.') : t('Nur Stufe 1 ist nötig, dann kannst du schon in deiner Schrift schreiben. Alles danach ist freiwillig.')}</p>
     <div className="lv-scroll">
       {basicDone && <Preview profile={profile} reached={reached} />}
       {next && <section className="lv-group" aria-labelledby="lv-next">
@@ -67,6 +67,10 @@ export function LevelSheet({ profile, update, onClose, onUse }: Props) {
         </div>
         {next.locked && <p className="lv-fine">{t('Stufe 3 und 4 schaltest du einmalig mit einem kurzen, freiwilligen Werbevideo frei. Stufe 1 und 2 sind immer frei.')}</p>}
       </section>}
+      {list[0].progress > 0 && <section className="lv-group" aria-labelledby="lv-improve">
+        <h3 id="lv-improve" className="lv-group-title">{t('Verbessern')}</h3>
+        <ul className="lv-rows"><li className="lv-row"><span className="lv-dot"><PenLine size={14} /></span><strong>{t('Buchstaben einzeln verbessern')}</strong><span className="lv-row-meta">{t('Versionen ansehen, löschen oder neu schreiben')}</span><button className="text-button" onClick={() => setView({ kind: 'improve' })}>{t('Öffnen')}</button></li></ul>
+      </section>}
       {finished.length > 0 && <section className="lv-group" aria-labelledby="lv-done">
         <h3 id="lv-done" className="lv-group-title">{t('Fertig')}</h3>
         <ul className="lv-rows done">{finished.map(l => <li key={l.id} className="lv-row">
@@ -82,7 +86,7 @@ export function LevelSheet({ profile, update, onClose, onUse }: Props) {
         </li>)}</ul>
       </section>}
     </div>
-    <footer className="lv-foot"><button className="button" onClick={onClose}>{t('Schließen')}</button>{basicDone && <button className={`button ${allDone ? 'primary' : ''}`} onClick={onUse}><PenLine size={16} />{allDone ? t('Im Studio verwenden') : t('Jetzt schon verwenden')}</button>}</footer>
+    <footer className="lv-foot"><button className="button" onClick={onClose}>{t('Schließen')}</button>{basicDone && <button className="button primary" onClick={onUse}><PenLine size={16} />{allDone ? t('Im Studio verwenden') : t('Jetzt schon verwenden')}</button>}</footer>
   </section></div>;
 }
 

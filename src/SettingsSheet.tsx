@@ -4,6 +4,7 @@ import { DEFAULT_LINE_START_SHIFT, NEW_MARGIN_LEFT_MM, NEW_MARGIN_RIGHT_MM, PEN_
 import { isUnder16, setUnder16 } from './nativeAds';
 import { getLang, locale, setLang, t, type Lang } from './i18n';
 import { TeacherAppPicker } from './Tutorial';
+import { hasNative } from './native';
 
 /** Public pages (privacy policy, support) on the website. */
 const SITE = 'https://huelsenfrucht-gif.github.io/handwrite-studio/';
@@ -25,20 +26,26 @@ export function SettingsSheet(props: {
     { id: 'st-docs', label: t('Neue Dokumente'), icon: <PenLine size={18} /> },
     { id: 'st-lib', label: t('Bibliothek'), icon: <Folder size={18} /> },
     { id: 'st-backup', label: t('Sicherung'), icon: <HardDriveDownload size={18} /> },
-    ...(native ? [{ id: 'st-teacher', label: t('Lehrer-Knopf'), icon: <BellRing size={18} /> }] : []),
+    ...(hasNative() ? [{ id: 'st-teacher', label: t('Lehrer-Knopf'), icon: <BellRing size={18} /> }] : []),
     native ? { id: 'st-ads', label: t('Werbung & Datenschutz'), icon: <ShieldCheck size={18} /> } : { id: 'st-app', label: t('App'), icon: <Smartphone size={18} /> },
     { id: 'st-help', label: t('Hilfe & Rechtliches'), icon: <CircleHelp size={18} /> },
   ];
   const scroller = useRef<HTMLDivElement>(null), [active, setActive] = useState(sections[0].id);
-  const jump = (id: string) => { const el = document.getElementById(id), box = scroller.current; if (el && box) box.scrollTo({ top: el.offsetTop - box.offsetTop - 8, behavior: 'smooth' }); setActive(id); };
-  const onScroll = () => { const box = scroller.current; if (!box) return; let cur = sections[0].id; for (const sec of sections) { const el = document.getElementById(sec.id); if (el && el.offsetTop - box.offsetTop - 40 <= box.scrollTop) cur = sec.id; } if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) cur = sections.at(-1)!.id; setActive(cur); };
+  const jump = (id: string) => { pinned.current = null; const el = document.getElementById(id), box = scroller.current; if (el && box) box.scrollTo({ top: el.offsetTop - box.offsetTop - 8, behavior: 'smooth' }); setActive(id); };
+  // The tour points at one section: keep that one marked on the left while it is in view.
+  const pinned = useRef<string | null>(null);
+  useEffect(() => {
+    const focus = (e: Event) => { const el = (e as CustomEvent<HTMLElement>).detail; const sec = sections.find(s => { const g = document.getElementById(s.id); return g && (g === el || g.contains(el)); }); if (sec) { pinned.current = sec.id; setActive(sec.id); } };
+    window.addEventListener('hs-tour-focus', focus); return () => window.removeEventListener('hs-tour-focus', focus);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const onScroll = () => { const box = scroller.current; if (!box) return; if (pinned.current) { const g = document.getElementById(pinned.current)?.getBoundingClientRect(), b = box.getBoundingClientRect(); if (g && g.bottom > b.top + 20 && g.top < b.bottom - 20) { setActive(pinned.current); return; } pinned.current = null; } let cur = sections[0].id; for (const sec of sections) { const el = document.getElementById(sec.id); if (el && el.offsetTop - box.offsetTop - 40 <= box.scrollTop) cur = sec.id; } if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) cur = sections.at(-1)!.id; setActive(cur); };
   return <div className={`st-backdrop ${closing ? 'closing' : ''}`} onClick={e => { if (e.target === e.currentTarget) close(); }}>
     <section className="st-sheet" role="dialog" aria-modal="true" aria-labelledby="st-title">
       <header className="st-head"><h2 id="st-title">{t('Einstellungen')}</h2><button className="st-close" aria-label={t('Einstellungen schließen')} onClick={close}><X size={20} /></button></header>
       <div className="st-body">
       <nav className="st-nav" aria-label={t('Bereiche')}>{sections.map(sec => <button key={sec.id} className={active === sec.id ? 'on' : ''} onClick={() => jump(sec.id)}>{sec.icon}{sec.label}</button>)}
         <p className="st-nav-foot">{saved ? t('Alles gespeichert') : t('Nicht gespeichert')}<br />Handwritten {__APP_VERSION__}<br />{t('Ein Service der pvh debt capital advisory GmbH')}</p></nav>
-      <div className="st-scroll" ref={scroller} onScroll={onScroll}>
+      <div className="st-scroll" ref={scroller} onScroll={onScroll} onTouchStart={() => { pinned.current = null; }} onWheel={() => { pinned.current = null; }}>
         <Group id="st-lang" title={t('Sprache')} footer={t('Die App startet kurz neu.')}>
           <label className="st-row st-select"><span className="st-icon"><Languages size={18} /></span><span className="st-label">{t('Sprache der App')}</span><select value={getLang()} onChange={e => { setLang(e.target.value as Lang); location.reload(); }}><option value="de">Deutsch</option><option value="en">English</option></select></label>
         </Group>
@@ -64,7 +71,7 @@ export function SettingsSheet(props: {
           <Row icon={<ArchiveRestore size={18} />} label={t('Sicherung laden')} onClick={props.onRestore} chevron />
         </Group>
 
-        {native && <Group id="st-teacher" title={t('Lehrer-Knopf')} footer={t('Als Widget und im Kontrollzentrum.')}>
+        {hasNative() && <Group id="st-teacher" title={t('Lehrer-Knopf')} footer={t('Als Widget und im Kontrollzentrum.')}>
           <TeacherAppPicker compact />
         </Group>}
 
