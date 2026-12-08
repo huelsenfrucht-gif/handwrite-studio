@@ -78,8 +78,9 @@ public class LectureRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         let live = call.getBool("live") ?? true
         let second = call.getString("secondLocale")
         let secondTerms = (call.getArray("secondTerms") as? [String] ?? []).prefix(100).map { String($0.prefix(60)) }
+        let continueId = call.getString("continueId")
         Task {
-            do { call.resolve(try await session.start(locale: locale, room: room, subject: subject, terms: Array(terms), live: live, secondLocale: second, secondTerms: Array(secondTerms))) }
+            do { call.resolve(try await session.start(locale: locale, room: room, subject: subject, terms: Array(terms), live: live, secondLocale: second, secondTerms: Array(secondTerms), continueId: continueId)) }
             catch { call.reject(error.localizedDescription) }
         }
     }
@@ -561,6 +562,7 @@ final class LectureSession {
     private var file: AVAudioFile?
     private var transcriber: Transcriber?
     private var recorded = 0.0 // seconds of audio, pauses excluded
+    private var audioOffset = 0.0 // continued recording: where the current sound file starts in the transcript
     private var prep = "idle" // loading | ready | unavailable
     private var prepProgress = 0.0
     private var level = 0.0
@@ -587,7 +589,7 @@ final class LectureSession {
     private func snapshotLocked() -> [String: Any] {
         do {
             var d: [String: Any] = ["state": state, "reason": pauseReason, "duration": recorded, "volatile": volatile, "prep": prep, "progress": prepProgress, "level": level, "missedText": missedText]
-            if let id { d["id"] = id; d["startedAt"] = startedAt.timeIntervalSince1970 * 1000; d["locale"] = locale; d["room"] = room; d["subject"] = subject; if let secondLocale { d["secondLocale"] = secondLocale } }
+            if let id { d["id"] = id; d["startedAt"] = startedAt.timeIntervalSince1970 * 1000; d["locale"] = locale; d["room"] = room; d["subject"] = subject; if let secondLocale { d["secondLocale"] = secondLocale }; if audioOffset > 0 { d["audioOffset"] = audioOffset } }
             d["passages"] = passages.map { ["start": $0.start, "end": $0.end, "text": $0.text] }
             d["markers"] = markers
             return d
@@ -606,7 +608,8 @@ final class LectureSession {
             if persist || count != sentPassages { sentPassages = count; send = true }
             return (snap, send, ["terms": terms, "secondTerms": secondTerms])
         }
-        if persist, let id = snap["id"] as? String { var d = snap; d["volatile"] = nil; d.merge(extra) { $1 }; LectureStore.save(d, id: id) }
+        // Keep what the recording itself does not know (topic, analysis) when saving.
+        if persist, let id = snap["id"] as? String { var d = (LectureStore.load(id) ?? [:]).merging(snap) { $1 }; d["volatile"] = nil; d.merge(extra) { $1 }; LectureStore.save(d, id: id) }
         var event = snap
         if !withText { event["passages"] = nil }
         DispatchQueue.main.async { self.onChange?(event) }
@@ -614,17 +617,35 @@ final class LectureSession {
 
     /// Recording starts at once; speech recognition (and a first-time language download)
     /// is prepared alongside. Audio recorded meanwhile is handed over as soon as it is ready.
-    func start(locale: String, room: String = "near", subject: String = "general", terms: [String] = [], live: Bool = true, secondLocale: String? = nil, secondTerms: [String] = []) async throws -> [String: Any] {
-        log("start(\(locale)) aufgerufen, läuft schon: \(id != nil)")
+    func start(locale: String, room: String = "near", subject: String = "general", terms: [String] = [], live: Bool = true, secondLocale: String? = nil, secondTerms: [String] = [], continueId: String? = nil) async throws -> [String: Any] {
+        log("start(\(locale)) aufgerufen, läuft schon: \(id != nil), fortsetzen: \(continueId ?? "-")")
         if id != nil { return snapshot() } // already running: show it instead of failing
         guard AVAudioSession.sharedInstance().recordPermission == .granted, SFSpeechRecognizer.authorizationStatus() == .authorized else { throw LectureError.noAccess }
-        let newId = "lesson-\(Int(Date().timeIntervalSince1970))"
+        // Continuing a finished (or accidentally stopped) recording: same transcript, new text is added at the end.
+        let old = continueId.flatMap { LectureStore.load($0) }
+        if continueId != nil && old == nil { throw LectureError.unavailable("Die Aufnahme wurde nicht gefunden.") }
+        let newId = continueId ?? "lesson-\(Int(Date().timeIntervalSince1970))"
+        let locale = old?["locale"] as? String ?? locale, room = old?["room"] as? String ?? room, subject = old?["subject"] as? String ?? subject
+        let terms = old?["terms"] as? [String] ?? terms, secondLocale = old == nil ? secondLocale : old?["secondLocale"] as? String, secondTerms = old?["secondTerms"] as? [String] ?? secondTerms
+        let oldPassages: [Passage] = (old?["passages"] as? [[String: Any]] ?? []).compactMap { p in
+            guard let s = (p["start"] as? NSNumber)?.doubleValue, let e = (p["end"] as? NSNumber)?.doubleValue, let t = p["text"] as? String else { return nil }
+            return Passage(start: s, end: e, text: t)
+        }
+        let oldMarkers = (old?["markers"] as? [NSNumber] ?? []).map { $0.doubleValue }
+        // A short gap between the old and the new part, so they become separate paragraphs.
+        let offset = old == nil ? 0 : max((old?["duration"] as? NSNumber)?.doubleValue ?? 0, oldPassages.map(\.end).max() ?? 0) + 5
+        let started = (old?["startedAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) } ?? Date()
+        if old != nil {
+            // The analysis described the old text only.
+            if var d = old, d["analysis"] != nil { d["analysisStale"] = true; LectureStore.save(d, id: newId) }
+            try? FileManager.default.removeItem(at: LectureStore.audio(newId)) // a new sound file is started; the text stays
+        }
         queue.sync {
-            id = newId; self.locale = locale; self.room = room; self.subject = subject; self.terms = terms; self.secondLocale = secondLocale; self.secondTerms = secondTerms; voice = VoiceLift(room: room); startedAt = Date(); passages = []; markers = []; volatile = ""; recorded = 0; pauseReason = ""
-            prep = live ? "loading" : "off"; prepProgress = 0; pending = []; pendingSeconds = 0; missedText = false; transcriber = nil; sentPassages = -1
+            id = newId; self.locale = locale; self.room = room; self.subject = subject; self.terms = terms; self.secondLocale = secondLocale; self.secondTerms = secondTerms; voice = VoiceLift(room: room); startedAt = started; passages = oldPassages; markers = oldMarkers; volatile = ""; recorded = offset; audioOffset = offset; pauseReason = ""
+            prep = live ? "loading" : "off"; prepProgress = 0; pending = []; pendingSeconds = 0; missedText = !live && old != nil; transcriber = nil; sentPassages = -1 // continued without live text: recognise the new part afterwards
         }
         do { try configureAudioSession(); try startEngine() }
-        catch { queue.sync { id = nil; state = "idle"; prep = "idle" }; file = nil; LectureStore.remove(id: newId); throw error }
+        catch { queue.sync { id = nil; state = "idle"; prep = "idle" }; file = nil; if old == nil { LectureStore.remove(id: newId) }; throw error }
         observe()
         changed(persist: true)
         // Without live text only the sound is recorded (saves battery); the text is recognised afterwards.
@@ -808,7 +829,7 @@ final class LectureSession {
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         queue.sync { state = "stopped"; volatile = "" }
         changed(persist: true)
-        var result = snapshot(); result["hasAudio"] = true; if let id, let size = (try? FileManager.default.attributesOfItem(atPath: LectureStore.audio(id).path))?[.size] as? NSNumber { result["audioMB"] = size.doubleValue / 1_000_000 }
+        var result = (queue.sync(execute: { id }).flatMap { LectureStore.load($0) } ?? [:]).merging(snapshot()) { $1 }; result["hasAudio"] = true; if let id, let size = (try? FileManager.default.attributesOfItem(atPath: LectureStore.audio(id).path))?[.size] as? NSNumber { result["audioMB"] = size.doubleValue / 1_000_000 }
         queue.sync { id = nil; state = "idle" }
         return result
     }
@@ -838,15 +859,17 @@ final class LectureSession {
         guard var data = LectureStore.load(id) else { throw LectureError.unavailable("Die Aufnahme wurde nicht gefunden.") }
         let mainLocale = data["locale"] as? String ?? "de-DE"
         var (found, time) = try await recognize(id: id, locale: mainLocale, terms: data["terms"] as? [String] ?? [])
+        // A continued recording: the sound file holds only the new part, the text before it stays.
+        let offset = (data["audioOffset"] as? NSNumber)?.doubleValue ?? 0
         if let second = data["secondLocale"] as? String {
             log("Zweite Sprache: \(second)")
             if let other = try? await recognize(id: id, locale: second, terms: data["secondTerms"] as? [String] ?? []) {
                 found = mergeLanguages(found, other.0)
             }
         }
-        let passages = found
-        data["passages"] = passages.map { ["start": $0.start, "end": $0.end, "text": $0.text] }
-        data["duration"] = time
+        let before = (data["passages"] as? [[String: Any]] ?? []).filter { offset > 0 && (($0["start"] as? NSNumber)?.doubleValue ?? 0) < offset }
+        data["passages"] = before + found.map { ["start": $0.start + offset, "end": $0.end + offset, "text": $0.text] }
+        data["duration"] = offset + time
         data["state"] = "stopped"
         LectureStore.save(data, id: id)
         return data

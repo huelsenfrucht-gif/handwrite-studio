@@ -19,3 +19,9 @@ node compose-phone.mjs ../../appstore/screenshots-iphone # 7 Tafeln 1206 × 2622
 ```
 
 Website-Fotos (`site/img/`, 1600 × 1200, JPEG 80 %): `library`, `studio`, `tables`, `tour11` → `transcript`, `worksheet` aus `raw/` verkleinern.
+
+Rundgang-Video (iPad quer, ca. 3 Minuten, ohne Statusleiste): nach den Beispieldaten
+```bash
+node video.mjs /tmp/rundgang.webm
+ffmpeg -i /tmp/rundgang.webm -c:v libx264 -crf 18 -pix_fmt yuv420p -r 30 ~/Desktop/Handwritten-Rundgang.mp4
+```

@@ -75,14 +75,17 @@ enum LessonAnalyzer {
         #if canImport(llama)
         guard AIModel.shared.isReady else { throw AnalysisError("Lade zuerst das KI-Modell herunter.") }
         let path = AIModel.shared.file.path
+        // Only the topic is looked up online (an encyclopedia article); the transcript never leaves the iPad.
+        let reference = await Reference.lookup(topic, english: language == "en")
+        log("KI-Analyse: Lexikon \(reference == nil ? "nicht gefunden" : "\(reference!.count) Zeichen")")
         // The work runs on its own thread; cancelling the caller cancels it too.
         let worker = Task.detached(priority: .utility) {
             let engine = try LlamaEngine(path: path)
-            return try Runner(engine: engine, topic: topic, subject: subject, english: language == "en", progress: progress).run(text)
+            return try Runner(engine: engine, topic: topic, subject: subject, english: language == "en", reference: reference, progress: progress).run(text)
         }
         let result = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
         var saved = LectureStore.load(id) ?? data
-        saved["analysis"] = result; saved["analysisTopic"] = topic
+        saved["analysis"] = result; saved["analysisTopic"] = topic; saved["analysisStale"] = nil
         LectureStore.save(saved, id: id)
         return result
         #else
@@ -377,6 +380,8 @@ final class LlamaEngine {
 struct Runner {
     let engine: LlamaEngine
     let topic: String, subject: String, english: Bool
+    /// Part of an encyclopedia article about the topic: only for getting names, roles, terms and spelling right.
+    var reference: String? = nil
     let progress: (Double) -> Void
     /// For testing on the Mac: sees every intermediate result.
     var trace: ((String) -> Void)? = nil
@@ -394,6 +399,12 @@ struct Runner {
     /// The recording also catches private talk; only the lesson goes into the result (anything that might belong to it stays).
     private var offTopic: String {
         "The recording also catches private conversations (students chatting with each other, talk about free time, friends, games or other people) and remarks that have nothing to do with the lesson. Separate them from the lesson and leave them out completely: do not mention, summarise or hint at them. Also leave out discipline (\"sit down\", \"be quiet\"). Keep everything that could belong to the lesson, even when it sounds casual: content, examples, students' questions and answers, tasks and announcements. When unsure, keep it."
+    }
+
+    /// The article goes along with the lesson, clearly marked as background only.
+    private var referenceBlock: String {
+        guard let reference else { return "" }
+        return "Encyclopedia article about the topic (background only: use it to get names, roles of people, technical terms and their spelling right; never add facts from it that were not said in the lesson):\n\(reference)\n\n"
     }
 
     /// Small models like to fill gaps: mixing up topics, adding first names, years or causes. Only what was said.
@@ -466,7 +477,7 @@ struct Runner {
         \(detailFormat)
         \(answerIn)
         """
-        let answer = try engine.generate(system: system, user: "Notes of the whole lesson:\n\n\(notes)", maxTokens: 1700, step: step)
+        let answer = try engine.generate(system: system, user: "\(referenceBlock)Notes of the whole lesson:\n\n\(notes)", maxTokens: 1700, step: step)
         trace?("FINAL (\(engine.lastStats))\n\(answer)")
         let list = dates.isEmpty ? "- \(h[4])" : dates.map { "- " + $0 }.joined(separator: "\n")
         return Self.insert("## \(h[3])\n\(list)", after: h[0], into: Self.dropUnfinished(answer, cut: engine.hitLimit))
@@ -529,7 +540,7 @@ struct Runner {
         \(detailFormat)
         \(answerIn)
         """
-        let answer = try engine.generate(system: system, user: "Transcript of the whole lesson:\n\n\(text)", maxTokens: 1700, step: step)
+        let answer = try engine.generate(system: system, user: "\(referenceBlock)Transcript of the whole lesson:\n\n\(text)", maxTokens: 1700, step: step)
         trace?("DIRECT (\(engine.lastStats))\n\(answer)")
         return Self.dropUnfinished(answer, cut: engine.hitLimit)
     }
@@ -589,6 +600,24 @@ struct Runner {
         trace?("CHECK removes \(drop.count) of \(checkable.count)")
         step(1)
         return Self.rebuild(pieces, dropping: drop)
+    }
+
+    /// Last pass: spelling, grammar and wrong names or roles (with the encyclopedia article) are corrected, nothing else.
+    /// If the answer changes the structure or the length noticeably, the text stays as it was.
+    private func proofread(_ text: String, step: (Double) -> Void) throws -> String {
+        let system = """
+        You proofread the worked-up notes of a school lesson for a student. \(context)
+        Correct every spelling and grammar mistake (wrong word, wrong ending, wrong case, misspelled word) and make garbled sentences read correctly.\(reference == nil ? "" : " Also correct names, roles of people and technical terms that contradict the encyclopedia article (for example: a person is called the author, but in the article he is a judge in the play). Never add new content from the article.")
+        Keep everything else exactly as it is: the same headings, the same lines and bullet points, in the same order and the same format. Do not add, remove, merge or shorten anything.
+        Output only the corrected text, nothing before or after. \(answerIn)
+        """
+        let before = text.components(separatedBy: "\n").filter { $0.hasPrefix("#") }.count
+        guard let answer = try? engine.generate(system: system, user: "\(referenceBlock)Text to correct:\n\n\(text)", maxTokens: engine.tokenize(text).count + 300, step: step), !engine.hitLimit else { return text }
+        let fixed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ratio = Double(fixed.count) / Double(max(1, text.count))
+        let after = fixed.components(separatedBy: "\n").filter { $0.hasPrefix("#") }.count
+        trace?("PROOFREAD (\(engine.lastStats)) ratio \(ratio) headings \(before)→\(after)")
+        return after == before && ratio > 0.85 && ratio < 1.2 ? fixed : text
     }
 
     /// The summary at the top is written anew from the checked points, so that it says nothing the check has taken out.
@@ -827,7 +856,8 @@ struct Runner {
     }
 
     func run(_ text: String) throws -> String {
-        if engine.tokenize(text).count + 2400 < engine.contextTokens {
+        let refTokens = reference.map { engine.tokenize($0).count + 80 } ?? 0
+        if engine.tokenize(text).count + 2400 + refTokens < engine.contextTokens {
             progress(0.02)
             let list = try dates(Self.dateExcerpt(text), step: { progress(0.04 + 0.1 * $0) })
             // Reading the lesson takes a while, then the worked-up lesson is written, then the preparation.
@@ -835,9 +865,11 @@ struct Runner {
             let draft = Self.trim(try direct(text, step: { progress(min(0.98, 0.22 + 0.5 * $0)) }))
             let main = try summary(try check(draft, source: text, step: { progress(min(0.98, 0.72 + 0.1 * $0)) }), step: { progress(min(0.98, 0.82 + 0.02 * $0)) })
             let tasks = try checkDates(list, source: text, step: { progress(min(0.98, 0.84 + 0.03 * $0)) })
-            let prep = try preparation(main, dates: tasks, step: { progress(min(0.98, 0.87 + 0.12 * $0)) })
+            let prep = try preparation(main, dates: tasks, step: { progress(min(0.9, 0.87 + 0.03 * $0)) })
+            let full = Self.insert("## \(headings[3])\n\(tasks)", after: headings[0], into: main) + "\n\n" + prep
+            let done = try proofread(full, step: { progress(min(0.99, 0.9 + 0.09 * $0)) })
             progress(1)
-            return Self.insert("## \(headings[3])\n\(tasks)", after: headings[0], into: main) + "\n\n" + prep
+            return done
         }
         let sections = LessonAnalyzer.split(text, limit: LessonAnalyzer.sectionChars)
         // Weights: every section 1, condensing about one step per 3 sections, the final pass 2.
@@ -880,9 +912,35 @@ struct Runner {
         // Checked against the transcript itself, not the notes: the notes may already contain a mix-up.
         let result = try summary(try check(draft, source: text, step: { report($0, 0.4) }), step: { report($0, 0.1) })
         done = total - 1
-        let prep = try preparation(result, dates: Self.section(headings[3], in: result), step: { report($0, 1) })
+        let prep = try preparation(result, dates: Self.section(headings[3], in: result), step: { report($0, 0.6) })
+        done = total - 0.4
+        let full = try proofread(result + "\n\n" + prep, step: { report($0, 0.4) })
         progress(1)
-        return result + "\n\n" + prep
+        return full
     }
 }
 #endif
+
+/// Looks the topic up in the online encyclopedia (only the topic is sent, never the transcript).
+/// Gives the start of the best matching article, or nil when offline, nothing fits or it takes too long.
+enum Reference {
+    static func lookup(_ topic: String, english: Bool, limit: Int = 5000) async -> String? {
+        let query = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count >= 3 else { return nil }
+        var c = URLComponents(string: "https://\(english ? "en" : "de").wikipedia.org/w/api.php")!
+        c.queryItems = [.init(name: "action", value: "query"), .init(name: "format", value: "json"), .init(name: "formatversion", value: "2"),
+                        .init(name: "generator", value: "search"), .init(name: "gsrsearch", value: String(query.prefix(120))), .init(name: "gsrlimit", value: "1"),
+                        .init(name: "prop", value: "extracts"), .init(name: "explaintext", value: "1"), .init(name: "exlimit", value: "1"), .init(name: "redirects", value: "1")]
+        guard let url = c.url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue("Handwritten-iPad-App/1.0", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let page = ((json["query"] as? [String: Any])?["pages"] as? [[String: Any]])?.first,
+              let title = page["title"] as? String, let extract = page["extract"] as? String, extract.count > 200 else { return nil }
+        // Leave out reference lists and the like at the end; cut at a sentence end.
+        var text = extract.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("==") }.joined(separator: "\n")
+        if text.count > limit { let cut = text.prefix(limit); text = cut.range(of: ". ", options: .backwards).map { String(cut[..<$0.upperBound]) } ?? String(cut) }
+        return "\(title)\n\(text)"
+    }
+}

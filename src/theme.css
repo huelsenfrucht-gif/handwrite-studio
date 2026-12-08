@@ -2063,3 +2063,10 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 :root{--hs-line:#ecebe8;--hs-line-strong:#dcdad6}
 .button.primary:disabled,.tr-pillbtn.primary:disabled{background:#e9e7e4!important;color:#9b958f!important;box-shadow:none!important}
 .tu-sheet{background:#fff!important}
+/* Review: continue a finished recording (neutral, like the other side cards) */
+.tr-continue{flex-direction:row;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;font:inherit;color:var(--hs-ink)}
+.tr-continue:hover{background:#fbfaf8}
+.tr-continue:disabled{opacity:.5}
+.tr-continue strong{display:block;font-size:15px;font-weight:650}
+.tr-continue small{display:block;margin-top:2px;font-size:13px;color:#7a6a5f;line-height:1.35}
+.tr-continue-icon{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#fdecea;color:#e5484d}

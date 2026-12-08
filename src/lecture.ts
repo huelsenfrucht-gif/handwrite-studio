@@ -12,7 +12,7 @@ export type Lecture = {
   /** Speech recognition: being prepared (first time: language download), ready, or not possible. */
   prep?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'off'; progress?: number; level?: number; missedText?: boolean;
   /** Result of the last „KI-Analyse“ and the topic it was made for. */
-  analysis?: string; analysisTopic?: string;
+  analysis?: string; analysisTopic?: string; analysisStale?: boolean;
 };
 /** How far away the speaker is; decides how much the quiet, distant voice is lifted. */
 export type Room = 'near' | 'classroom' | 'hall';
@@ -29,7 +29,7 @@ export type Availability = { available: boolean; engine: 'analyzer' | 'classic' 
 type Plugin = {
   availability(o: { locale: string }): Promise<Availability>;
   requestAccess(): Promise<{ microphone: boolean; speech: boolean }>;
-  start(o: { locale: string; room: Room; subject: string; terms: string[]; live?: boolean; secondLocale?: string; secondTerms?: string[] }): Promise<Lecture>;
+  start(o: { locale: string; room: Room; subject: string; terms: string[]; live?: boolean; secondLocale?: string; secondTerms?: string[]; continueId?: string }): Promise<Lecture>;
   pause(): Promise<Lecture>;
   resume(): Promise<Lecture>;
   mark(): Promise<{ t: number }>;
@@ -116,7 +116,7 @@ export const transcriptNoteId = (lectureId: string) => `tr-${lectureId}`;
 /** What of a lesson is kept in the library (the text, the marks, topic and analysis; no sound). */
 export function lectureDoc(l: Lecture): LectureDoc {
   const d: LectureDoc = { id: l.id!, duration: Math.max(0, l.duration || 0), passages: l.passages.map(p => ({ start: p.start, end: p.end, text: p.text })), markers: [...(l.markers || [])] };
-  for (const k of ['startedAt', 'locale', 'room', 'subject', 'topic', 'secondLocale', 'analysis', 'analysisTopic'] as const) if (l[k] !== undefined && l[k] !== '') (d as Record<string, unknown>)[k] = l[k];
+  for (const k of ['startedAt', 'locale', 'room', 'subject', 'topic', 'secondLocale', 'analysis', 'analysisTopic', 'analysisStale'] as const) if (l[k] !== undefined && l[k] !== '') (d as Record<string, unknown>)[k] = l[k];
   return d;
 }
 /** A transcript from the library as a finished lesson (for the transcript screen). */

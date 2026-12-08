@@ -52,7 +52,7 @@ export type Field = { id: string; page: number; x: number; y: number; width: num
 export type LectureDoc = { id: string; startedAt?: number; duration: number; locale?: string; room?: string; subject?: string; topic?: string; secondLocale?: string;
   passages: { start: number; end: number; text: string }[]; markers: number[];
   /** The last „KI-Analyse“ and the topic it was made for. */
-  analysis?: string; analysisTopic?: string };
+  analysis?: string; analysisTopic?: string; analysisStale?: boolean };
 export type Note = { id: string; folderId?: string; favorite?: boolean; title: string; text: string; renderedText: string; settings: Settings; edits: Record<string, Edit>; annotations: Annotation[]; drawings?: Drawing[]; fields?: Field[]; updated: string;
   /** Set for transcripts: the note opens the transcript screen instead of the studio. */
   lecture?: LectureDoc };

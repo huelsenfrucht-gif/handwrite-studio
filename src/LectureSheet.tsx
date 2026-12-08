@@ -114,8 +114,9 @@ export function LectureSheet({ onClose, onDocument, notify, onTranscript, onTran
   useEffect(() => { if (native) void LectureRecorder.availability({ locale }).then(setAvail).catch(() => setAvail(null)); }, [native, locale]);
 
   const run = async (label: string, fn: () => Promise<void>) => { setBusy(label); setError(''); try { await fn(); } catch (e) { setError(forDevice(t((e as Error).message || String(e)))); } finally { setBusy(''); } };
-  const start = () => run(t('Wird gestartet …'), async () => {
-    remember('hs-tr-locale', locale); remember('hs-tr-room', room); remember('hs-tr-live', liveText ? 'on' : 'off');
+  /** Starts a new recording, or continues `cont` (new text is added at the end of that transcript). */
+  const start = (cont?: Lecture) => run(t('Wird gestartet …'), async () => {
+    if (!cont) { remember('hs-tr-locale', locale); remember('hs-tr-room', room); remember('hs-tr-live', liveText ? 'on' : 'off'); }
     let a = avail;
     if (!a?.microphone || !a?.speech) {
       const r = await LectureRecorder.requestAccess();
@@ -134,7 +135,9 @@ export function LectureSheet({ onClose, onDocument, notify, onTranscript, onTran
     const terms = !locale.startsWith('de') ? [] : second ? subjectTerms('general').slice(0, 90)
       : [...new Set([...subjectTerms(subject), ...(subject === 'general' ? [] : subjectTerms('general'))])].slice(0, 90);
     const secondTerms = second ? subjectTerms(subject).slice(0, 90) : undefined;
-    try { firm(); setLive(await LectureRecorder.start({ locale, room, subject, terms, live: liveText, ...(second ? { secondLocale: second, secondTerms } : {}) })); setError(''); } finally { clearTimeout(slow); }
+    if (cont) await ensureNative(cont);
+    try { firm(); setLive(await LectureRecorder.start({ locale, room, subject, terms, live: liveText, ...(second ? { secondLocale: second, secondTerms } : {}), ...(cont?.id ? { continueId: cont.id } : {}) })); setError(''); } finally { clearTimeout(slow); }
+    if (cont) { await persistTopic(cont).catch(() => undefined); setReview(null); }
     // No big live screen: the recording runs in the background, the bar at the top shows it everywhere.
     onClose(); notify?.(t('Die Aufnahme läuft. Oben siehst du sie als Balken.'));
   });
@@ -164,7 +167,7 @@ export function LectureSheet({ onClose, onDocument, notify, onTranscript, onTran
     await persistTopic(l); firm();
     return runAnalysis(l);
   };
-  const analysisDone = (id: string, text: string) => setReview(v => { if (!v || v.id !== id) return v; const next = { ...v, analysis: text, analysisTopic: v.topic?.trim() }; keepRef.current?.(next); return next; });
+  const analysisDone = (id: string, text: string) => setReview(v => { if (!v || v.id !== id) return v; const next = { ...v, analysis: text, analysisTopic: v.topic?.trim(), analysisStale: undefined }; keepRef.current?.(next); return next; });
   // Opened from the analysis pill: show that transcript right away.
   useEffect(() => {
     const want = openRequest; if (!want || !native) return;
@@ -174,14 +177,14 @@ export function LectureSheet({ onClose, onDocument, notify, onTranscript, onTran
   useEffect(() => { if (!pendingStop) return; pendingStop = false; if (native && live) void stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const err = error && <p className="tr-error" role="alert"><AlertTriangle size={16} />{error}</p>;
-  if (review) return <Review lecture={review} busy={busy} error={err} native={native} onTopicChange={topic => setReview(r => r ? { ...r, topic } : r)} onBack={keep} onExport={text => exportText(review, text)} onUse={(title, text) => toDocument(review, title, text)} onDiscard={() => discard(review)} onAnalyze={() => analyze(review)} onAnalysisDone={analysisDone} notify={notify} />;
+  if (review) return <Review lecture={review} busy={busy} error={err} native={native} onTopicChange={topic => setReview(r => r ? { ...r, topic } : r)} onBack={keep} onExport={text => exportText(review, text)} onUse={(title, text) => toDocument(review, title, text)} onDiscard={() => discard(review)} onAnalyze={() => analyze(review)} onAnalysisDone={analysisDone} notify={notify} onContinue={live ? undefined : () => start(review)} />;
 
   return <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section className="modal lv-sheet tr-sheet" role="dialog" aria-modal="true" aria-labelledby="tr-title">
       {!native ? <><header className="lv-head"><div><span className="lv-eyebrow">{t('Mitschreiben')}</span><h2 id="tr-title">{t('Neues Transkript')}</h2></div><button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={20} /></button></header><div className="tr-body"><p className="tr-sub">{t('Mitschreiben ist in der iPad-App verfügbar.')}</p></div></>
         : live ? <Recordings live={live} busy={busy} saved={saved} onClose={onClose} onStop={stop} onOpen={setReview} onDelete={discard} error={err}
           onPause={() => run('', async () => { tap(); setLive(await LectureRecorder.pause()); })} onResume={() => run('', async () => { tap(); setLive(await LectureRecorder.resume()); })} />
-        : <Intro liveText={liveText} setLiveText={setLiveText} avail={avail} locale={locale} setLocale={setLocale} room={room} setRoom={setRoom} subject={subject} setSubject={setSubject} consent={consent} setConsent={setConsent} busy={busy} onStart={start} onCancel={onClose} saved={saved} onOpen={setReview} onDelete={discard} error={err} />}
+        : <Intro liveText={liveText} setLiveText={setLiveText} avail={avail} locale={locale} setLocale={setLocale} room={room} setRoom={setRoom} subject={subject} setSubject={setSubject} consent={consent} setConsent={setConsent} busy={busy} onStart={() => start()} onCancel={onClose} saved={saved} onOpen={setReview} onDelete={discard} error={err} />}
       {!native && err}
     </section>
   </div>;
@@ -258,7 +261,7 @@ function Recordings(p: { live: Lecture; busy: string; saved: Lecture[]; error: R
 /** Foreign-language subjects: the lesson mixes German with this language. */
 const SECOND_LANGUAGE: Record<string, string> = { english: 'en-US', french: 'fr-FR', spanish: 'es-ES' };
 
-export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; native: boolean; onTopicChange: (topic: string) => void; onBack: () => void; onExport: (text: string) => void; onUse: (title: string, text: string) => void; onDiscard: () => void; onAnalyze: () => Promise<string>; onAnalysisDone: (id: string, text: string) => void; notify?: (s: string) => void }) {
+export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; native: boolean; onTopicChange: (topic: string) => void; onBack: () => void; onExport: (text: string) => void; onUse: (title: string, text: string) => void; onDiscard: () => void; onAnalyze: () => Promise<string>; onAnalysisDone: (id: string, text: string) => void; notify?: (s: string) => void; onContinue?: () => void }) {
   const l = p.lecture, items = paragraphs(l), empty = !items.length, topic = l.topic?.trim() || '';
   const [times, setTimes] = useState(false), [marks, setMarks] = useState(true), [next, setNext] = useState(false);
   // Transcript or analysis in the big area; the analysis opens by itself when it is ready.
@@ -296,9 +299,9 @@ export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; na
           <div className="tr-doc-head"><h1>{topic || `${t('Transkript')} · ${shortDate(l)}`}</h1><span>{topic ? `${shortDate(l)} · ` : ''}{timeOfDay(l.startedAt, 0)}{end ? `–${end}` : ''} · {clock(l.duration)} · {empty ? t('kein Text') : (items.length === 1 ? t('1 Absatz') : t('{n} Absätze', { n: items.length }))}{l.markers.length ? ` · ${t('{n} markiert', { n: l.markers.length })}` : ''}</span></div>
           {l.analysis && <div className="tr-tabs" role="tablist" aria-label={t('Ansicht')}>
             <button role="tab" aria-selected={tab === 'text'} className={tab === 'text' ? 'on' : ''} onClick={() => setTab('text')}><AudioLines size={15} />{t('Transkript')}</button>
-            <button role="tab" aria-selected={tab === 'ai'} className={tab === 'ai' ? 'on' : ''} onClick={() => setTab('ai')}><Sparkles size={15} />{t('KI-Analyse')}{l.analysisTopic !== topic && <em>{t('altes Thema')}</em>}</button>
+            <button role="tab" aria-selected={tab === 'ai'} className={tab === 'ai' ? 'on' : ''} onClick={() => setTab('ai')}><Sparkles size={15} />{t('KI-Analyse')}{l.analysisStale ? <em>{t('älterer Stand')}</em> : l.analysisTopic !== topic && <em>{t('altes Thema')}</em>}</button>
           </div>}
-          {showingAi ? <div className="tr-ai-inline"><AnalysisText text={l.analysis!} /><p className="tr-ai-note">{forDevice(t('Erstellt von einem kleinen KI-Modell auf diesem iPad. Es kann Fehler machen, prüfe die Inhalte mit deinen Unterlagen.'))}</p></div> : <>
+          {showingAi ? <div className="tr-ai-inline"><AnalysisText text={l.analysis!} /><p className="tr-ai-note">{forDevice(t('Erstellt von einem KI-Modell auf diesem iPad, Namen und Begriffe abgeglichen mit einem Online-Lexikon zum Thema. Es kann Fehler machen, prüfe die Inhalte mit deinen Unterlagen.'))}</p></div> : <>
             {p.busy === t('Text wird erkannt …') ? <p className="tr-hidden">{t('Der Text wird gerade aus der Aufnahme erkannt. Das dauert meist nur wenige Sekunden.')}</p> : empty && <p className="tr-hidden">{t('In dieser Aufnahme wurde kein Text erkannt.')}</p>}
             {items.map((it, i) => <div key={i} className={`tr-para ${it.marked ? 'marked' : ''}`}><time>{timeOfDay(l.startedAt, it.start)}</time><p>{it.text}</p></div>)}
           </>}
@@ -310,6 +313,7 @@ export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; na
           <input id="tr-topic" type="text" maxLength={120} value={l.topic || ''} onChange={e => p.onTopicChange(e.target.value)} placeholder={t('z. B. Die Französische Revolution')} />
           <small>{t('Das Thema ist der Name in „Dokumente“ und wird für die KI-Analyse gebraucht.')}</small>
         </section>
+        {p.native && p.onContinue && <button className="tr-card tr-continue" onClick={p.onContinue} disabled={!!p.busy}><span className="tr-continue-icon"><Mic size={18} /></span><span><strong>{t('Aufnahme fortsetzen')}</strong><small>{t('Weiter aufnehmen, der neue Text kommt unten dazu.')}</small></span></button>}
         <details className="tr-more">
           <summary><span>{t('Beim Übernehmen und Kopieren')}</span><small>{[times && t('Uhrzeiten'), marks && t('„Wichtig:“')].filter(Boolean).join(' · ') || t('nur Text')}</small><ChevronDown size={18} /></summary>
           <div className="tr-more-body tr-rows">
@@ -399,7 +403,7 @@ function Analysis(p: { lecture: Lecture; empty: boolean; viewing: boolean; onAna
   const [hint, setHint] = useState(''), [error, setError] = useState(''), [wantRun, setWantRun] = useState(false), [adBusy, setAdBusy] = useState(false);
   const j = useAnalysisJob(), mine = j && j.id === l.id ? j : null;
   const progress = mine?.state === 'running' ? mine.progress : null;
-  const fresh = !!l.analysis && l.analysisTopic === topic;
+  const fresh = !!l.analysis && l.analysisTopic === topic && !l.analysisStale;
   useEffect(() => { void LectureRecorder.aiAvailability().then(setAvail).catch(() => setAvail(null)); }, []);
   useEffect(() => {
     const m = LectureRecorder.addListener('aiModel', e => setAvail(a => a ? { ...a, ...e } : a));
@@ -462,7 +466,7 @@ function Analysis(p: { lecture: Lecture; empty: boolean; viewing: boolean; onAna
             <strong><NumberFlow value={Math.round((progress || 0) * 100)} suffix=" %" /></strong>
             <p>{t('Die KI liest das ganze Transkript und fasst es zusammen. Bei einer langen Stunde dauert das ein paar Minuten.')}</p>
             <div className="tr-ai-bar"><i style={{ width: `${Math.max(3, (progress || 0) * 100)}%` }} /></div>
-            <small>{forDevice(t('Alles passiert auf diesem iPad, nichts wird hochgeladen.'))}</small>
+            <small>{forDevice(t('Dein Transkript bleibt auf dem iPad. Nur das Thema wird in einem Online-Lexikon nachgeschlagen.'))}</small>
             <small>{t('Du kannst dieses Fenster schließen und weiterarbeiten. Unten rechts siehst du den Fortschritt.')}</small>
             <div className="tr-ai-actions">
               <button className="tr-pillbtn" onClick={() => { tap(); void LectureRecorder.cancelAnalysis(); }}>{t('Abbrechen')}</button>
@@ -484,7 +488,7 @@ function Analysis(p: { lecture: Lecture; empty: boolean; viewing: boolean; onAna
                   <ul className="tr-ai-perks">
                     <li><Check size={15} />{t('Danach so viele Analysen, wie du willst')}</li>
                     <li><Check size={15} />{t('Kostenlos, ohne Abo')}</li>
-                    <li><Check size={15} />{forDevice(t('Läuft ohne Internet, dein Transkript bleibt auf dem iPad'))}</li>
+                    <li><Check size={15} />{forDevice(t('Dein Transkript bleibt auf dem iPad, nur das Thema wird online nachgeschlagen'))}</li>
                   </ul>
                   {avail?.error && <p className="tr-error" role="alert"><AlertTriangle size={16} />{forDevice(t(avail.error))}</p>}
                   <button className="tr-pillbtn primary" onClick={() => void fetchModel()}><Download size={16} />{t('Jetzt laden ({gb} GB)', { gb })}</button>
