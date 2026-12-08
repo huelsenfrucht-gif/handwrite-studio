@@ -2,6 +2,7 @@ import { firm, success, tap } from './haptics';
 import NumberFlow from '@number-flow/react';
 import { Mascot } from './Mascot';
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { mathText } from './mathText';
 import { AlertTriangle, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Mic, Pause, PenLine, Play, RotateCw, Sparkles, Star, Trash2, X } from 'lucide-react';
 import { download, safeName } from './export';
 import { adsAvailable } from './nativeAds';
@@ -331,20 +332,21 @@ export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; na
 /** "## Heading" lines, "- " bullets and paragraphs from the model's answer. */
 function AnalysisText({ text }: { text: string }) {
   const blocks: ReactNode[] = []; let list: string[] = [];
-  const flush = () => { if (list.length) { blocks.push(<ul key={blocks.length}>{list.map((x, i) => <li key={i}>{x}</li>)}</ul>); list = []; } };
-  for (const raw of text.replace(/\*\*/g, '').split('\n')) {
+  const flush = () => { if (list.length) { blocks.push(<ul key={blocks.length}>{list.map((x, i) => <li key={i}>{rich(x)}</li>)}</ul>); list = []; } };
+  for (const raw of mathText(text).split('\n')) {
     const line = raw.trim(); if (!line) continue;
-    const bullet = /^([-•*]|\d+[.)])\s+/.exec(line);
-    if (line.startsWith('###')) { flush(); blocks.push(<h4 key={blocks.length}>{line.replace(/^#+\s*/, '')}</h4>); }
-    else if (line.startsWith('#')) { flush(); blocks.push(<h3 key={blocks.length}>{line.replace(/^#+\s*/, '')}</h3>); }
+    const bullet = /^([-•*]|\d+[.)])\s+(\[[ x]\]\s*)?/.exec(line);
+    if (line.startsWith('###')) { flush(); blocks.push(<h4 key={blocks.length}>{line.replace(/^#+\s*/, '').replace(/\*\*/g, '')}</h4>); }
+    else if (line.startsWith('#')) { flush(); blocks.push(<h3 key={blocks.length}>{line.replace(/^#+\s*/, '').replace(/\*\*/g, '')}</h3>); }
     else if (bullet) list.push(line.slice(bullet[0].length));
-    else { flush(); blocks.push(<p key={blocks.length}>{line}</p>); }
+    else { flush(); blocks.push(<p key={blocks.length}>{rich(line)}</p>); }
   }
   flush();
   return <div className="tr-ai-text">{blocks}</div>;
 }
-/** Plain text for the handwriting document: headings on their own line, bullets kept. */
-const analysisPlain = (text: string) => text.replace(/\*\*/g, '').split('\n').map(x => x.trim().replace(/^#+\s*/, '').replace(/^[•*]\s+/, '- ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+/** **bold** parts of a line. */
+const rich = (line: string): ReactNode => line.split(/\*\*(.+?)\*\*/g).map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part);
+const analysisPlain = (text: string) => mathText(text).replace(/\*\*/g, '').split('\n').map(x => x.trim().replace(/^#+\s*/, '').replace(/^[•*]\s+/, '- ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 // MARK: KI-Analyse als Auftrag, der weiterläuft, wenn man das Transkript verlässt
 
@@ -396,7 +398,7 @@ export function AnalysisPill({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 /** „KI-Analyse“: the button in the bottom right corner of the end screen. Needs a topic first.
- *  The first time, the local model is downloaded (about 1.3 GB, Wi-Fi only); then the analysis starts by itself. */
+ *  The first time, the local model is downloaded (about 2.7 GB, Wi-Fi only); then the analysis starts by itself. */
 function Analysis(p: { lecture: Lecture; empty: boolean; viewing: boolean; onAnalyze: () => Promise<string>; onDone: (id: string, text: string) => void; onShow: () => void }) {
   const l = p.lecture, topic = l.topic?.trim() || '';
   const [avail, setAvail] = useState<AIStatus | null>(null), [open, setOpen] = useState(false);

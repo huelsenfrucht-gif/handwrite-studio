@@ -22,7 +22,7 @@ export const ROOMS: { id: Room; label: string; hint: string }[] = [
   { id: 'hall', label: t('Hörsaal'), hint: t('Für große Räume: hört rundum und hebt weit entfernte Stimmen stärker an.') },
 ];
 
-/** The local model for the „KI-Analyse“: downloaded once (about 1.3 GB, Wi-Fi only). */
+/** The local model for the „KI-Analyse“: downloaded once (about 2.7 GB, Wi-Fi only). */
 export type AIStatus = { available: boolean; reason: string; model: 'missing' | 'downloading' | 'checking' | 'ready'; progress: number; size: number; error: string };
 export type Availability = { available: boolean; engine: 'analyzer' | 'classic' | 'none'; reason: string; microphone: boolean; speech: boolean };
 

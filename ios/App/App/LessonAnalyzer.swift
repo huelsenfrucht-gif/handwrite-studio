@@ -5,7 +5,7 @@ import CryptoKit
 import llama
 #endif
 
-/// „KI-Analyse“: summarises a saved transcript with a small language model (Qwen3.5 2B, about 1.3 GB)
+/// „KI-Analyse“: summarises a saved transcript with a language model (Qwen3.5 4B, about 2.7 GB)
 /// that runs entirely on the device through llama.cpp. The model is downloaded once, only over Wi-Fi,
 /// when the student first asks for an analysis. The transcript never leaves the device.
 ///
@@ -104,10 +104,10 @@ struct AnalysisError: LocalizedError {
 
 final class AIModel: NSObject, URLSessionDownloadDelegate {
     static let shared = AIModel()
-    static let fileName = "Qwen3.5-2B-Q4_K_M.gguf"
-    static let size: Int64 = 1_280_835_840
-    static let sha256 = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"
-    static let source = URL(string: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf")!
+    static let fileName = "Qwen3.5-4B-Q4_K_M.gguf"
+    static let size: Int64 = 2_740_937_888
+    static let sha256 = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+    static let source = URL(string: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf")!
 
     /// Called (on any thread) whenever state or progress changes.
     var onChange: (([String: Any]) -> Void)?
@@ -141,6 +141,8 @@ final class AIModel: NSObject, URLSessionDownloadDelegate {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues(); values.isExcludedFromBackup = true
         var dir = folder; try? dir.setResourceValues(values)
+        // An older, smaller model from an earlier version is no longer used: free the space.
+        for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where old.pathExtension == "gguf" && old.lastPathComponent != Self.fileName { try? FileManager.default.removeItem(at: old) }
         let have = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int64) ?? nil
         if have == Self.size { state = "ready" } else if have != nil { try? FileManager.default.removeItem(at: file) }
         // A download started earlier may still be running in the background.
@@ -398,7 +400,14 @@ struct Runner {
 
     /// The recording also catches private talk; only the lesson goes into the result (anything that might belong to it stays).
     private var offTopic: String {
-        "The recording also catches private conversations (students chatting with each other, talk about free time, friends, games or other people) and remarks that have nothing to do with the lesson. Separate them from the lesson and leave them out completely: do not mention, summarise or hint at them. Also leave out discipline (\"sit down\", \"be quiet\"). Keep everything that could belong to the lesson, even when it sounds casual: content, examples, students' questions and answers, tasks and announcements. When unsure, keep it."
+        "The recording also catches private conversations (students chatting with each other, talk about free time, friends, games or other people) and remarks that have nothing to do with the lesson. Separate them from the lesson and leave them out completely: do not mention, summarise or hint at them. Also leave out discipline (\"sit down\", \"be quiet\") and how the class is organised (forming groups, who presents, rewards, grades, whether something may be copied). Worked tasks and their results are content, not organisation: always keep them. Keep everything that could belong to the lesson, even when it sounds casual: content, examples, students' questions and answers, tasks and announcements. When unsure, keep it."
+    }
+
+    private var addressing: String { english ? "" : "Speak to the student as \"du\" (never \"Sie\")." }
+
+    /// Formulas readable on the iPad and in handwriting: Unicode symbols instead of LaTeX.
+    private var mathStyle: String {
+        "Write formulas in plain text with symbols such as π, ², ³, √, ∫, ·, ≈, ≤ (for example: V = π · ∫ f(x)² dx from a to b). Never use LaTeX, never use $ signs or backslashes. A rough number the teacher reads out loud as a calculation is written as digits. Only write a function, formula or result that is clearly said in the transcript; never reconstruct or calculate one yourself. If it is unclear, describe the step in words."
     }
 
     /// The article goes along with the lesson, clearly marked as background only.
@@ -469,7 +478,8 @@ struct Runner {
         let h = headings
         let system = """
         You help a student (about 13 years old) work through a school lesson so that they can learn from it without the recording. \(context)
-        Write in \(language), in clear and simple sentences. Only use what is in the notes and never add knowledge of your own.
+        Write in \(language), in clear and simple sentences. \(addressing) Only use what is in the notes and never add knowledge of your own.
+        \(mathStyle)
         \(offTopic)
         \(faithful)
         Cover the whole lesson from the beginning to the end, but keep every point short and clear.
@@ -498,8 +508,8 @@ struct Runner {
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var headings: [String] { english ? ["Summary", "The lesson in detail", "Terms", "Homework and dates", "None mentioned.", "Preparing for the next lesson", "Revise", "Test yourself", "Don't forget"]
-        : ["Zusammenfassung", "Die Stunde im Detail", "Fachbegriffe", "Aufgaben und Termine", "Keine genannt.", "Vorbereitung auf die nächste Stunde", "Wiederholen", "Teste dich selbst", "Nicht vergessen"] }
+    private var headings: [String] { english ? ["Summary", "The lesson in detail", "Terms", "Homework and dates", "None mentioned.", "Preparing for the next lesson", "Possible test questions", "Test yourself", "Don't forget"]
+        : ["Zusammenfassung", "Die Stunde im Detail", "Wichtige Begriffe", "Aufgaben und Termine", "Keine genannt.", "Vorbereitung auf die nächste Stunde", "Mögliche Klausurfragen", "Teste dich selbst", "Nicht vergessen"] }
 
     /// The worked-up lesson: summary, every part of the lesson with its details, and the terms.
     private var detailFormat: String {
@@ -509,13 +519,26 @@ struct Runner {
         Three or four short sentences: what the lesson was about and its most important results.
         ## \(h[1])
         ### <short title of the first topic>
-        - 2 to 4 bullet points, each one short sentence (at most 20 words) with what was explained about this topic
+        One or two sentences with the core of this topic.
+        - **<keyword>:** one or two sentences with what was explained about it: facts, names, years, causes and consequences, exactly as they were said
+        - 4 to 7 such bullet points per topic; the people, groups, places and examples that were named belong in them
+        - in maths and science: the formulas and rules exactly as they were given, and every worked task with its number, what was calculated and the result
         ### <short title of the next topic>
-        - …
-        (one ### part for every topic of the lesson, in the order of the lesson, usually 3 to 5 parts)
+        …
+        (one ### part for every topic of the subject matter, in the order of the lesson, usually 4 to 6 parts; a film or text shown in the lesson belongs to it. Before you write, go through the whole transcript and find every topic, also those in the middle and at the end; never leave a topic out. How the class is organised is not a topic: leave out group work, who presents, seating, rewards, films, grades and whether something may be copied, unless it is homework or a date)
         ## \(h[2])
-        - Term: short explanation as it was given in the lesson (only terms that were explained, at most 6)
+        - **<term>:** short explanation as it was given in the lesson (only terms that were explained, 3 to 8)
         """
+    }
+
+    /// Small models sometimes write a topic as „## …“: only the known headings stay on the top level, the rest become topics.
+    func levels(_ text: String) -> String {
+        let known = headings
+        return text.components(separatedBy: "\n").map { line in
+            guard line.hasPrefix("## ") else { return line }
+            let title = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+            return known.contains(where: { title.hasPrefix($0) }) ? line : "### " + title
+        }.joined(separator: "\n")
     }
 
     /// Stopped at the length limit: drop the unfinished last line (a complete answer stays as it is).
@@ -531,7 +554,8 @@ struct Runner {
     private func direct(_ text: String, step: (Double) -> Void) throws -> String {
         let system = """
         You help a student (about 13 years old) work through a school lesson so that they can learn from it without the recording. \(context)
-        Write in \(language), in clear and simple sentences. Only use what is said in the transcript and never add knowledge of your own.
+        Write in \(language), in clear and simple sentences. \(addressing) Only use what is said in the transcript and never add knowledge of your own.
+        \(mathStyle)
         Lines starting with [WICHTIG] were marked as important by the student: always include their content.
         Cover the whole lesson from the beginning to the end, but keep every point short and clear.
         \(offTopic)
@@ -540,7 +564,7 @@ struct Runner {
         \(detailFormat)
         \(answerIn)
         """
-        let answer = try engine.generate(system: system, user: "\(referenceBlock)Transcript of the whole lesson:\n\n\(text)", maxTokens: 1700, step: step)
+        let answer = try engine.generate(system: system, user: "\(referenceBlock)Transcript of the whole lesson:\n\n\(text)", maxTokens: 2200, step: step)
         trace?("DIRECT (\(engine.lastStats))\n\(answer)")
         return Self.dropUnfinished(answer, cut: engine.hitLimit)
     }
@@ -554,9 +578,10 @@ struct Runner {
         Below is the worked-up content of today's lesson. Only use what is in it and never add facts of your own: every point and every answer must be found in it as it is written there. Only ask about the subject matter of the lesson, never about private conversations.
         Write in \(language). Use exactly this format and nothing before or after:
         ### \(h[6])
-        - 3 to 5 concrete things from today's lesson the student should be able to explain before the next lesson
+        - 4 or 5 questions like in a written test, each starting with a task word such as "Erkläre", "Beschreibe", "Vergleiche", "Nenne" or "Erläutere" (in English: "Explain", "Describe", "Compare", "Name"), each about one important part of today's lesson, without answers
         ### \(h[7])
-        - 3 questions about today's lesson, each followed by the short answer from the content in brackets
+        - 3 short questions about today's lesson, each followed by the short answer from the content in brackets (one line per question; no multiple choice, no checkboxes)
+        \(addressing) \(mathStyle)
         \(answerIn)
         """
         let answer = try engine.generate(system: system, user: "Today's lesson:\n\n\(worked)", maxTokens: 520, step: step)
@@ -576,12 +601,13 @@ struct Runner {
         let checkable = pieces.indices.filter { pieces[$0].check }
         guard checkable.count > 2 else { return result }
         let index = Self.Evidence(source)
+        // Only what is wrong goes: strict YES/NO checks made a small model throw out half of the correct points.
         let system = """
-        You check one statement from a summary of a school lesson. \(context)
-        You get the statement and the places of the transcript that talk about it. Answer YES if these places say the same thing (other words are fine, recognition errors are fine).
-        Answer NO if they do not say it, if they say something different, or if it adds names, numbers, causes or details that are not there.
-        Also answer NO if the statement says something about a different person, group, event or time than the places do (for example: the places say it about group A, the statement says it about group B).
-        Be strict: when in doubt, answer NO. Answer with one word: YES or NO.
+        You check one statement from the study notes of a school lesson. \(context)
+        You get the statement and the places of the transcript that talk about it. Decide whether the statement is WRONG.
+        It is WRONG if the places say something different or the opposite, if it says something about a different person, group, event or time than the places do, if it turns a question or a rejected student answer into a fact, or if it contains a name, number, year or event that appears nowhere in the places.
+        It is fine if it uses other words, shortens, leaves details out, or if the places contain recognition errors (garbled words that sound similar).
+        Answer with one word: WRONG or FINE.
         """
         var drop = Set<Int>(), rejected = 0
         for (k, i) in checkable.enumerated() {
@@ -590,8 +616,8 @@ struct Runner {
             if Self.foreignNumbers(text, in: source) { drop.insert(i); trace?("CHECK ✗ number: \(text)"); continue }
             let places = index.places(for: text)
             if places.isEmpty { drop.insert(i); rejected += 1; trace?("CHECK ✗ nothing found: \(text)"); continue }
-            guard let answer = try? engine.generate(system: system, user: "Places in the transcript:\n\(places)\n\nStatement: \(text)\n\nYES or NO?", maxTokens: 4, step: { _ in }) else { continue }
-            let no = Self.saysNo(answer)
+            guard let answer = try? engine.generate(system: system, user: "Places in the transcript:\n\(places)\n\nStatement: \(text)\n\nWRONG or FINE?", maxTokens: 4, step: { _ in }) else { continue }
+            let no = answer.uppercased().contains("WRONG")
             trace?("CHECK \(no ? "✗" : "✓") [\(engine.lastStats)] \(text)")
             if no { drop.insert(i); rejected += 1 }
         }
@@ -652,7 +678,7 @@ struct Runner {
         let system = """
         You check one homework, test or date from a school lesson. \(context)
         You get the point and the places of the transcript that talk about it. Answer YES only if the teacher clearly announces it to the class there and every detail (day, date, page, task) is the same as there.
-        Answer NO if it is unclear, if students only talk about it among themselves or about another course, or if a detail is different or missing there.
+        Answer NO if it is unclear, if it is something the teacher does herself (for example correcting tests), if students only talk about it among themselves or about another course, or if a detail is different or missing there.
         Answer with one word: YES or NO.
         """
         var kept: [String] = []
@@ -834,7 +860,7 @@ struct Runner {
         You read excerpts of a school lesson transcript. \(context)
         List every homework, test, appointment and deadline that the teacher announces, as bullet points starting with "- ".
         Merge repetitions of the same thing into one point. Write what to do and the day, date, lesson, room and page exactly as said; never add a detail that was not said.
-        Leave out tasks that are done during the lesson itself and private plans of students (meeting friends, sports, parties). Only take what the teacher announces to the class; leave out what students tell each other about tests in other courses or subjects. Every point must say clearly what to do; leave out points that stay unclear. If nothing is announced, write only "- \(headings[4])".
+        Leave out tasks that are done during the lesson itself and private plans of students (meeting friends, sports, parties). Only take what the teacher announces to the class; leave out what students tell each other about tests in other courses or subjects. Every point must say clearly what to do; leave out points that stay unclear. Never write remarks like "not mentioned" or "not exactly said": a point without a clear task or test is left out. What the teacher does herself (for example correcting tests) is not a task for the students. If nothing is announced, write only "- \(headings[4])".
         Write in \(language). \(answerIn)
         """
         let answer = try engine.generate(system: system, user: "Excerpts:\n\n\(excerpt)", maxTokens: 400, step: step)
@@ -842,6 +868,8 @@ struct Runner {
         let lines = answer.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("-") || $0.hasPrefix("*") || $0.hasPrefix("•") }
             .map { "- " + $0.drop(while: { "-*• ".contains($0) }) }
+            // „Termin: Freitag (Raum nicht genannt)“: the model itself is unsure what was announced. „Bis Freitag korrigieren“ is the teacher's work.
+            .filter { $0.range(of: #"nicht (genau )?(genannt|benannt|gesagt)|not (exactly )?(mentioned|said|named)|unklar|unclear|korrigier|correcting"#, options: [.regularExpression, .caseInsensitive]) == nil }
         return lines.isEmpty ? "- \(headings[4])" : lines.joined(separator: "\n")
     }
 
@@ -857,12 +885,12 @@ struct Runner {
 
     func run(_ text: String) throws -> String {
         let refTokens = reference.map { engine.tokenize($0).count + 80 } ?? 0
-        if engine.tokenize(text).count + 2400 + refTokens < engine.contextTokens {
+        if engine.tokenize(text).count + 2900 + refTokens < engine.contextTokens {
             progress(0.02)
             let list = try dates(Self.dateExcerpt(text), step: { progress(0.04 + 0.1 * $0) })
             // Reading the lesson takes a while, then the worked-up lesson is written, then the preparation.
             progress(0.22)
-            let draft = Self.trim(try direct(text, step: { progress(min(0.98, 0.22 + 0.5 * $0)) }))
+            let draft = Self.trim(levels(try direct(text, step: { progress(min(0.98, 0.22 + 0.5 * $0)) })))
             let main = try summary(try check(draft, source: text, step: { progress(min(0.98, 0.72 + 0.1 * $0)) }), step: { progress(min(0.98, 0.82 + 0.02 * $0)) })
             let tasks = try checkDates(list, source: text, step: { progress(min(0.98, 0.84 + 0.03 * $0)) })
             let prep = try preparation(main, dates: tasks, step: { progress(min(0.9, 0.87 + 0.03 * $0)) })
@@ -907,7 +935,7 @@ struct Runner {
         trace?("DATES\n\(dates.joined(separator: "\n"))")
         done = max(done, total - 3)
         let tasks = try checkDates(dates.isEmpty ? "" : dates.map { "- " + $0 }.joined(separator: "\n"), source: text, step: { report($0, 0.2) })
-        let draft = Self.trim(try final(joined, dates: tasks.components(separatedBy: "\n").filter { $0.hasPrefix("- ") && !$0.contains(headings[4]) }.map { String($0.dropFirst(2)) }, step: { report($0, 1.3) }))
+        let draft = Self.trim(levels(try final(joined, dates: tasks.components(separatedBy: "\n").filter { $0.hasPrefix("- ") && !$0.contains(headings[4]) }.map { String($0.dropFirst(2)) }, step: { report($0, 1.3) })))
         done = total - 1.5
         // Checked against the transcript itself, not the notes: the notes may already contain a mix-up.
         let result = try summary(try check(draft, source: text, step: { report($0, 0.4) }), step: { report($0, 0.1) })
