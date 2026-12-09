@@ -22,10 +22,10 @@ export const ADMOB = {
   interstitialId: 'ca-app-pub-4627275022118882/4303920438',
   // Android (Google Play): its own app „Handwritten“ (Android) in AdMob; the app ID is in android/variables.gradle.
   androidInterstitialId: 'ca-app-pub-4627275022118882/6831769010',
-  // Ads with a reward (one coin each, see coins.ts): chosen freely in „Münzen“. Empty = no coins in store builds
+  // Ads with a reward (one coin each, see coins.ts): chosen freely in „Münzen“. Empty would hide coins in store builds
   // (Xcode/debug builds use Google's test unit anyway). Create the units in AdMob as „Anzeige mit Prämie“.
-  rewardedId: '',
-  androidRewardedId: '',
+  rewardedId: 'ca-app-pub-4627275022118882/5638779294',
+  androidRewardedId: 'ca-app-pub-4627275022118882/3403498190',
 };
 const android = () => Capacitor.getPlatform() === 'android';
 const unitId = () => (android() ? ADMOB.androidInterstitialId : ADMOB.interstitialId);
