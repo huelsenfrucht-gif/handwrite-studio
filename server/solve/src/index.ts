@@ -10,6 +10,7 @@
  * Sind alle erschöpft, antwortet der Worker mit 503 „busy“, die App sagt dann freundlich Bescheid.
  */
 
+import { mathText } from '../../../src/mathText';
 import { PROVIDERS, type Provider } from './providers';
 
 export type Env = {
@@ -32,7 +33,10 @@ export function systemPrompt(lang: string) {
   const en = lang.startsWith('en');
   return en
     ? `You help a student during a lesson. You get the last 2 minutes of what was said in class (speech recognition, may contain errors).
-Find EVERY question or task asked to the class in this excerpt (e.g. "What is …?", "Calculate …", "Name three …", "Why …?"), in the order they were asked – not only the last one. Ignore small talk and organisation. If the same question is repeated, list it once.
+Find EVERY content task given to the class in this excerpt, in order – not only the last one. It does not need a question mark: anything that requires thinking, knowing, calculating or formulating counts, e.g. "Calculate …", "Name three …", "Explain …", "Think about why …", "Describe …", "Compare …", "Summarise …", "Translate …", "Find an example of …", "Who can tell me …", "Now it's your turn: …", indirect tasks ("The question now is how to …") and half sentences the class should complete.
+  Not a task: pure organisation (open your books, be quiet, homework collection, break), reprimands, small talk and questions the teacher answers right away.
+  If a task refers to something you cannot see (book page, worksheet, board), solve as much as possible from what was said, otherwise give a short helpful answer on the topic and say in a few words what is missing.
+  If the same task is repeated or rephrased, list it once.
 Answer each one the way a good student would answer in class: correct, short, easy to say out loud.
 - Knowledge question: 1–3 sentences.
 - Calculation: the result first; steps (at most 3, short) only if the calculation is not trivial.
@@ -40,23 +44,27 @@ Answer each one the way a good student would answer in class: correct, short, ea
 - Speech recognition makes mistakes: read \"x squared\" as x², recognise misspelled terms from context. Use the earlier text as context (topic, numbers of the task).
 - Never invent numbers or facts that are missing from the task. If the task is incomplete, say briefly what is missing.
 - Write formulas with Unicode (², π, √), no LaTeX.
-If there is no clear question or task, write exactly NONE after QUESTION.
-Reply in exactly this format, one block per question (at most 6), nothing else:
-QUESTION: <the question in one sentence>
+If there is no content task, write exactly NONE after QUESTION.
+Reply in exactly this format, one block per task (at most 6), nothing else:
+QUESTION: <the task as a short question or instruction in one sentence>
 ANSWER: <the answer>`
     : `Du hilfst einer Schülerin oder einem Schüler im Unterricht. Du bekommst die letzten 2 Minuten aus dem Unterricht als Text (Spracherkennung, kann Fehler enthalten).
-Finde JEDE Frage oder Aufgabe, die der Klasse in diesem Ausschnitt gestellt wurde (z. B. „Was ist …?“, „Berechnet …“, „Nennt drei …“, „Warum …?“), in der Reihenfolge, in der sie gestellt wurden – nicht nur die letzte. Smalltalk und Organisatorisches ignorierst du. Wird dieselbe Frage wiederholt, nimm sie nur einmal.
-Beantworte jede so, wie ein guter Schüler sich melden würde: richtig, kurz, gut laut vorzulesen.
-- Wissensfrage: 1–3 Sätze.
+Finde JEDEN inhaltlichen Arbeitsauftrag an die Klasse in diesem Ausschnitt, in der Reihenfolge, in der er gestellt wurde – nicht nur den letzten. Das muss keine Frage mit Fragezeichen sein. Dazu zählt alles, wofür man nachdenken, etwas wissen, rechnen oder etwas formulieren muss, z. B.:
+  „Berechnet …“, „Nennt drei …“, „Erklärt mal …“, „Überlegt euch, warum …“, „Beschreibt …“, „Vergleicht …“, „Fasst zusammen …“, „Übersetzt …“, „Findet ein Beispiel für …“, „Begründet …“, „Stellt eine Vermutung auf …“, „Ich möchte von euch wissen …“, „Mich würde interessieren …“, „Wer kann mir sagen …“, „Jetzt seid ihr dran: …“, „Schreibt auf, was …“, auch indirekte Aufträge wie „Die Frage ist jetzt, wie man … berechnet“ oder eine halbe Aussage, die die Klasse ergänzen soll („Das Kraftwerk der Zelle ist das …“).
+  Kein Arbeitsauftrag: reine Organisation (Hefte raus, Seite aufschlagen, leise sein, Hausaufgaben einsammeln, Pause), Ermahnungen, Smalltalk und Fragen, die die Lehrkraft selbst gleich beantwortet.
+  Bezieht sich ein Auftrag auf etwas, das du nicht siehst (Buchseite, Arbeitsblatt, Tafel), löse so viel wie aus dem Gesagten möglich und gib sonst eine kurze, hilfreiche Antwort zum Thema; sag in einem Halbsatz, was dir fehlt.
+  Wird derselbe Auftrag wiederholt oder umformuliert, nimm ihn nur einmal.
+Beantworte jeden so, wie ein guter Schüler sich melden würde: richtig, kurz, gut laut vorzulesen.
+- Wissensfrage: 1–3 Sätze. „Nennt/Beschreibt/Vergleicht“: kurze Stichpunkte in einer Zeile oder 2–4 Sätze.
 - Rechnung: zuerst das Ergebnis; Rechenschritte (höchstens 3, kurz) nur, wenn die Rechnung nicht ganz einfach ist.
 - Genauigkeit vor Tempo: Rechne jede Zahl sorgfältig nach (Einheiten, Vorzeichen, Uhrzeiten), prüfe Fakten (Jahreszahlen, Namen) und gib nur an, was du sicher weißt.
 - Die Spracherkennung macht Fehler: Lies „x Quadrat“ als x², „durch“ als ÷, erkenne falsch geschriebene Fachwörter am Zusammenhang. Nutze den Text davor als Zusammenhang (Thema, Zahlen aus der Aufgabe).
 - Erfinde keine Zahlen oder Fakten, die in der Aufgabe fehlen. Ist die Aufgabe unvollständig, sag kurz, was fehlt.
 - Formeln mit Unicode (², π, √), kein LaTeX.
 - Antworte auf Deutsch, außer die Frage war in einer Fremdsprache (Englisch-, Französisch-, Spanischunterricht): dann in dieser Sprache.
-Gibt es keine klare Frage oder Aufgabe, schreib nach FRAGE genau KEINE.
-Antworte genau in diesem Format, ein Block pro Frage (höchstens 6), sonst nichts:
-FRAGE: <die Frage in einem Satz>
+Gibt es keinen inhaltlichen Arbeitsauftrag, schreib nach FRAGE genau KEINE.
+Antworte genau in diesem Format, ein Block pro Auftrag (höchstens 6), sonst nichts:
+FRAGE: <der Auftrag als kurze Frage oder Aufgabe in einem Satz>
 ANTWORT: <die Antwort>`;
 }
 
@@ -66,12 +74,12 @@ export function parseAnswer(raw: string): SolveAnswer {
   const items: SolveItem[] = [];
   const block = /(?:FRAGE|QUESTION)\s*\d*\s*:\s*([\s\S]*?)\n\s*(?:ANTWORT|ANSWER)\s*\d*\s*:\s*([\s\S]*?)(?=\n\s*(?:FRAGE|QUESTION)\s*\d*\s*:|$)/gi;
   for (let m; (m = block.exec(text));) {
-    const question = m[1].trim(), answer = m[2].trim();
+    const question = mathText(m[1].trim()), answer = mathText(m[2].trim());
     if (!answer || /^(KEINE|NONE)\b/i.test(question) || /^(KEINE|NONE)\b/i.test(answer) || /^(ANTWORT|ANSWER)\s*:/i.test(question)) continue;
     if (!items.some(x => x.question.toLowerCase() === question.toLowerCase())) items.push({ question, answer });
   }
   // A reply without the format (some small models) counts as one answer without a title.
-  if (!items.length && !/(?:FRAGE|QUESTION)\s*\d*\s*:/i.test(text) && text && !/^(KEINE|NONE)\b/i.test(text)) items.push({ question: '', answer: text });
+  if (!items.length && !/(?:FRAGE|QUESTION)\s*\d*\s*:/i.test(text) && text && !/^(KEINE|NONE)\b/i.test(text)) items.push({ question: '', answer: mathText(text) });
   const list = items.slice(0, MAX_ITEMS);
   if (!list.length) return { question: '', answer: '', found: false, items: [] };
   if (list.length === 1) return { question: list[0].question, answer: list[0].answer, found: true, items: list };
@@ -89,7 +97,7 @@ export function cleanRequest(body: unknown): SolveRequest | null {
   return { text, lang, subject };
 }
 
-const userPrompt = (r: SolveRequest) => `${r.subject ? `Fach: ${r.subject}\n` : ''}Unterricht (die letzten 2 Minuten), beantworte alle Fragen darin:\n"""${r.text}"""`;
+const userPrompt = (r: SolveRequest) => `${r.subject ? `Fach: ${r.subject}\n` : ''}Unterricht (die letzten 2 Minuten), löse alle Fragen und Arbeitsaufträge darin:\n"""${r.text}"""`;
 
 class Busy extends Error {}
 class Limited extends Error { constructor(msg: string, public untilMs: number) { super(msg); } }
