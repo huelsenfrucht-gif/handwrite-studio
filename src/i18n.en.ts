@@ -1166,4 +1166,7 @@ export const EN: Record<string, string> = {
   'Paket geschafft: {a} Münzen für die Werbungen + {b} Bonus = {c}. Du hast jetzt {n}.': 'Pack done: {a} coins for the ads + {b} bonus = {c}. You now have {n}.',
   'In Handschrift': 'In handwriting',
   'Lösung': 'Answer',
+  'Lösungen': 'Answers',
+  'Lösen findet die Fragen aus dem Unterricht und schlägt zu jeder eine kurze Antwort vor.': 'Solve finds the questions from the lesson and suggests a short answer to each.',
+  'Klecks sucht die Fragen …': 'Klecks is looking for the questions …',
 };

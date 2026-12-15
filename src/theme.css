@@ -2133,3 +2133,9 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .solve-foot .solve-actions{flex:0 0 auto}
 @media (max-width:640px){.solve-foot{flex-wrap:wrap}.solve-foot .solve-small{white-space:normal}}
 .solve-intro+.solve-small{padding-left:70px;margin-top:-4px}
+/* Lösen: mehrere Fragen untereinander, gemeinsam scrollbar */
+.solve-panel .solve-result{max-height:calc(100dvh - 240px);overflow:auto;display:flex;flex-direction:column;gap:16px}
+.solve-panel .solve-item{display:flex;flex-direction:column;gap:8px}
+.solve-panel .solve-item+.solve-item{padding-top:16px;border-top:1px solid var(--hs-soft-line,#ece7e1)}
+.solve-panel .solve-result .solve-answer{max-height:none;overflow:visible}
+.solve-panel .solve-question b{color:#22201f}

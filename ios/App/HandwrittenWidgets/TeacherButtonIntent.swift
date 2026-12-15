@@ -104,7 +104,7 @@ struct NewNoteIntent: AppIntent {
 /// notification from the top, in whatever app you are in. Runs in the app's process (SolveNative).
 struct SolveIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Lösen"
-    static var description = IntentDescription("Findet die letzte Frage der laufenden Aufnahme und zeigt die Antwort oben als Mitteilung.")
+    static var description = IntentDescription("Findet die Fragen der laufenden Aufnahme und zeigt die Antworten oben als Mitteilung.")
     static var isDiscoverable = false
     init() {}
     func perform() async throws -> some IntentResult {

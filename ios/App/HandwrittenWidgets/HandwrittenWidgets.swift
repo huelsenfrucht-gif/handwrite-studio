@@ -333,7 +333,7 @@ struct SolveControl: ControlWidget {
             .tint(.orange)
         }
         .displayName("Lösen")
-        .description("Findet die letzte Frage der laufenden Aufnahme und zeigt die Antwort oben als Mitteilung.")
+        .description("Findet die Fragen der laufenden Aufnahme und zeigt die Antworten oben als Mitteilung.")
     }
 }
 

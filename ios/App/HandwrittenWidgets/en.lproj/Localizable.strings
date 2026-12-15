@@ -24,4 +24,4 @@
 "Markiert die aktuelle Stelle der laufenden Aufnahme als wichtig." = "Marks the current moment of the running recording as important.";
 "Markiert die aktuelle Stelle der laufenden Aufnahme als wichtig. Du bleibst in der App, in der du gerade bist." = "Marks the current moment of the running recording as important. You stay in the app you are in.";
 "Lösen" = "Solve";
-"Findet die letzte Frage der laufenden Aufnahme und zeigt die Antwort oben als Mitteilung." = "Finds the last question of the running recording and shows the answer at the top as a notification.";
+"Findet die Fragen der laufenden Aufnahme und zeigt die Antworten oben als Mitteilung." = "Finds the questions of the running recording and shows the answers at the top as a notification.";

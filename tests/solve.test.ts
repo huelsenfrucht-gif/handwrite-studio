@@ -46,8 +46,11 @@ describe('Lösen: only the last 90 seconds', () => {
 
 describe('Lösen: server', () => {
   it('reads question and answer, also with extra words', () => {
-    expect(worker.parseAnswer('FRAGE: Was ist 2+3?\nANTWORT: 5')).toEqual({ question: 'Was ist 2+3?', answer: '5', found: true });
-    expect(worker.parseAnswer('<think>hm</think>**QUESTION:** Why?\n**ANSWER:** Because.\nSecond line')).toEqual({ question: 'Why?', answer: 'Because.\nSecond line', found: true });
+    expect(worker.parseAnswer('FRAGE: Was ist 2+3?\nANTWORT: 5')).toMatchObject({ question: 'Was ist 2+3?', answer: '5', found: true });
+    expect(worker.parseAnswer('<think>hm</think>**QUESTION:** Why?\n**ANSWER:** Because.\nSecond line')).toMatchObject({ question: 'Why?', answer: 'Because.\nSecond line', found: true });
+    const two = worker.parseAnswer('FRAGE: Was ist 12·12?\nANTWORT: 144\n\nFRAGE: Wurzel aus 81?\nANTWORT: 9');
+    expect(two.items).toEqual([{ question: 'Was ist 12·12?', answer: '144' }, { question: 'Wurzel aus 81?', answer: '9' }]);
+    expect(two).toMatchObject({ question: '', found: true, answer: '1. Was ist 12·12?\n144\n\n2. Wurzel aus 81?\n9' });
     expect(worker.parseAnswer('FRAGE: KEINE\nANTWORT: -').found).toBe(false);
     expect(worker.parseAnswer('FRAGE:\nANTWORT:').found).toBe(false);
   });
@@ -60,7 +63,7 @@ describe('Lösen: server', () => {
   it('falls back to the next free model and never calls two at once', async () => {
     const calls: string[] = [];
     const env = { AI: { run: vi.fn(async (model: string) => { calls.push(model); if (calls.length === 1) throw new Error('quota'); return { response: 'FRAGE: Wer?\nANTWORT: Bismarck.' }; }) } };
-    expect(await worker.solve(env, { text: 'Wer wurde 1871 Kanzler?', lang: 'de' })).toEqual({ question: 'Wer?', answer: 'Bismarck.', found: true });
+    expect(await worker.solve(env, { text: 'Wer wurde 1871 Kanzler?', lang: 'de' })).toMatchObject({ question: 'Wer?', answer: 'Bismarck.', found: true });
     expect(calls).toEqual(['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fp8-fast']);
   });
   it('answers 503 when every free quota is used up, 403 without the app key', async () => {

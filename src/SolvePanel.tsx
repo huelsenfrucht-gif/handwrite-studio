@@ -41,9 +41,9 @@ export function SolvePanel({ live, subject, ask, onClose }: { live: Lecture; sub
     busy.current = true; setView({ kind: 'loading' }); setCopied(false);
     try {
       const r = await askSolve(text, getLang(), subject);
-      if (!r.found || !r.answer) { setView({ kind: 'message', text: t('In den letzten 90 Sekunden wurde keine klare Frage gestellt.'), retry: true }); return; }
+      if (!r.found || !r.items.length) { setView({ kind: 'message', text: t('In den letzten 90 Sekunden wurde keine klare Frage gestellt.'), retry: true }); return; }
       chargeSolve(cost); success();
-      setView({ kind: 'result', r: { ...r, answer: mathText(r.answer), question: mathText(r.question) } });
+      setView({ kind: 'result', r: { ...r, items: r.items.map(x => ({ question: mathText(x.question), answer: mathText(x.answer) })) } });
     } catch (e) {
       const kind = e instanceof SolveFailure ? e.kind : 'failed';
       setView({ kind: 'message', retry: true, text: kind === 'offline' ? t('Keine Internetverbindung. Lösen braucht Internet.') : kind === 'busy' ? t('Gerade lösen sehr viele gleichzeitig. Versuch es in ein paar Minuten noch einmal.') : kind === 'slow' ? t('Kurz warten, dann noch einmal versuchen.') : t('Das hat nicht geklappt. Versuch es noch einmal.') });
@@ -53,24 +53,28 @@ export function SolvePanel({ live, subject, ask, onClose }: { live: Lecture; sub
   useEffect(() => { if (solveAgreed()) void run(); }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [onClose]);
   // Opens the answer as a new document and writes it in the own handwriting (like any other text: coin or ad first).
-  const write = (r: SolveResult) => { tap(); window.dispatchEvent(new CustomEvent('hs-solve-write', { detail: { title: r.question || t('Lösung'), text: r.question ? `${r.question}\n\n${r.answer}` : r.answer } })); onClose(); };
-  const copy = async (r: SolveResult) => { if (await copyText(r.answer)) { tap(); setCopied(true); } };
+  // All questions with their answers, one after another (for copying and for the handwriting document).
+  const asText = (r: SolveResult) => r.items.map(x => x.question ? `${x.question}\n${x.answer}` : x.answer).join('\n\n');
+  const write = (r: SolveResult) => { tap(); const title = r.items.length === 1 ? r.items[0].question : ''; window.dispatchEvent(new CustomEvent('hs-solve-write', { detail: { title: title || t('Lösungen'), text: asText(r) } })); onClose(); };
+  const copy = async (r: SolveResult) => { if (await copyText(r.items.length === 1 ? r.items[0].answer : asText(r))) { tap(); setCopied(true); } };
   return <div className="solve-panel" role="dialog" aria-label={t('Lösen')}>
     <div className="solve-head">
       <span className="solve-title"><Lightbulb size={17} />{t('Lösen')}</span>
       <button className="icon-button" aria-label={t('Schließen')} onClick={onClose}><X size={18} /></button>
     </div>
     {view.kind === 'consent' && <><div className="solve-body">
-      <div className="solve-intro"><Mascot mood="happy" size={56} /><p className="solve-lead">{t('Lösen findet die letzte Frage aus dem Unterricht und schlägt eine kurze Antwort vor.')}</p></div>
+      <div className="solve-intro"><Mascot mood="happy" size={56} /><p className="solve-lead">{t('Lösen findet die Fragen aus dem Unterricht und schlägt zu jeder eine kurze Antwort vor.')}</p></div>
       <p className="solve-small">{t('Dafür geht nur der Text der letzten 90 Sekunden (kein Ton) an unseren Server und wird dort von einer KI beantwortet. Gespeichert wird nichts. Die Antwort kann falsch sein – prüf sie selbst.')}</p>
     </div>
     <Foot><button className="button" onClick={onClose}>{t('Abbrechen')}</button><button className="button primary" onClick={() => { agreeSolve(); void run(); }}>{t('Verstanden, lösen')}</button></Foot></>}
-    {view.kind === 'loading' && <div className="solve-body solve-wait"><Mascot mood="think" size={56} /><p>{t('Klecks sucht die letzte Frage …')}</p></div>}
+    {view.kind === 'loading' && <div className="solve-body solve-wait"><Mascot mood="think" size={56} /><p>{t('Klecks sucht die Fragen …')}</p></div>}
     {view.kind === 'message' && <><div className="solve-body"><div className="solve-intro"><Mascot mood="sleep" size={48} /><p className="solve-lead">{view.text}</p></div></div>
       <Foot>{view.retry ? <button className="button" onClick={() => void run()}><RotateCw size={15} />{t('Noch einmal')}</button> : <button className="button" onClick={onClose}>{t('Schließen')}</button>}</Foot></>}
     {view.kind === 'result' && <><div className="solve-body solve-result">
-      {view.r.question && <p className="solve-question">{view.r.question}</p>}
-      <p className="solve-answer">{view.r.answer}</p>
+      {view.r.items.map((x, n) => <div className="solve-item" key={n}>
+        {x.question && <p className="solve-question">{view.r.items.length > 1 && <b>{n + 1}. </b>}{x.question}</p>}
+        <p className="solve-answer">{x.answer}</p>
+      </div>)}
     </div>
     <Foot hint={t('KI-Vorschlag – kann falsch sein.')}><button className="button" onClick={() => void copy(view.r)}><Copy size={15} />{copied ? t('Kopiert') : t('Kopieren')}</button><button className="button primary" onClick={() => write(view.r)}><PenLine size={15} />{t('In Handschrift')}</button></Foot></>}
   </div>;

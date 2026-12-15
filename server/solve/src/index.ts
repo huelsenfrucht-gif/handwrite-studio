@@ -23,9 +23,12 @@ export type Env = {
 };
 
 export type SolveRequest = { text: string; lang?: string; subject?: string };
-export type SolveAnswer = { question: string; answer: string; found: boolean };
+export type SolveItem = { question: string; answer: string };
+/** `items`: every question of the excerpt, in order. `question`/`answer` stay for older app versions:
+ *  one question → as before; several → no title and all of them, numbered, in `answer`. */
+export type SolveAnswer = { question: string; answer: string; found: boolean; items: SolveItem[] };
 
-const MAX_TEXT = 4000, MAX_TOKENS = 400;
+const MAX_TEXT = 4000, MAX_TOKENS = 900, MAX_ITEMS = 6;
 const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const DEFAULT_FALLBACK = '@cf/meta/llama-3.1-8b-instruct-fp8-fast';
 const DEFAULT_GROQ = 'openai/gpt-oss-120b';
@@ -34,38 +37,46 @@ export function systemPrompt(lang: string) {
   const en = lang.startsWith('en');
   return en
     ? `You help a student during a lesson. You get the last 90 seconds of what was said in class (speech recognition, may contain errors).
-Find the LAST question or task the teacher asked the class (e.g. "What is …?", "Calculate …", "Name three …", "Why …?"). Ignore small talk and organisation.
-Answer it the way a good student would answer in class: correct, short, easy to say out loud.
+Find EVERY question or task asked to the class in this excerpt (e.g. "What is …?", "Calculate …", "Name three …", "Why …?"), in the order they were asked – not only the last one. Ignore small talk and organisation. If the same question is repeated, list it once.
+Answer each one the way a good student would answer in class: correct, short, easy to say out loud.
 - Knowledge question: 1–3 sentences.
-- Calculation: the result first, then at most 3 short steps.
+- Calculation: the result first; steps (at most 3, short) only if the calculation is not trivial.
 - Never invent numbers or facts that are missing from the task. If the task is incomplete, say what is missing.
 - Write formulas with Unicode (², π, √), no LaTeX.
 If there is no clear question or task, write exactly NONE after QUESTION.
-Reply in exactly this format:
+Reply in exactly this format, one block per question (at most 6), nothing else:
 QUESTION: <the question in one sentence>
 ANSWER: <the answer>`
     : `Du hilfst einer Schülerin oder einem Schüler im Unterricht. Du bekommst die letzten 90 Sekunden aus dem Unterricht als Text (Spracherkennung, kann Fehler enthalten).
-Finde die LETZTE Frage oder Aufgabe, die die Lehrkraft der Klasse gestellt hat (z. B. „Was ist …?“, „Berechnet …“, „Nennt drei …“, „Warum …?“). Smalltalk und Organisatorisches ignorierst du.
-Beantworte sie so, wie ein guter Schüler sich melden würde: richtig, kurz, gut laut vorzulesen.
+Finde JEDE Frage oder Aufgabe, die der Klasse in diesem Ausschnitt gestellt wurde (z. B. „Was ist …?“, „Berechnet …“, „Nennt drei …“, „Warum …?“), in der Reihenfolge, in der sie gestellt wurden – nicht nur die letzte. Smalltalk und Organisatorisches ignorierst du. Wird dieselbe Frage wiederholt, nimm sie nur einmal.
+Beantworte jede so, wie ein guter Schüler sich melden würde: richtig, kurz, gut laut vorzulesen.
 - Wissensfrage: 1–3 Sätze.
-- Rechnung: zuerst das Ergebnis, dann höchstens 3 kurze Schritte.
+- Rechnung: zuerst das Ergebnis; Rechenschritte (höchstens 3, kurz) nur, wenn die Rechnung nicht ganz einfach ist.
 - Erfinde keine Zahlen oder Fakten, die in der Aufgabe fehlen. Ist die Aufgabe unvollständig, sag, was fehlt.
 - Formeln mit Unicode (², π, √), kein LaTeX.
 - Antworte auf Deutsch, außer die Frage war in einer Fremdsprache (Englisch-, Französisch-, Spanischunterricht): dann in dieser Sprache.
 Gibt es keine klare Frage oder Aufgabe, schreib nach FRAGE genau KEINE.
-Antworte genau in diesem Format:
+Antworte genau in diesem Format, ein Block pro Frage (höchstens 6), sonst nichts:
 FRAGE: <die Frage in einem Satz>
 ANTWORT: <die Antwort>`;
 }
 
-/** Reads „FRAGE: … ANTWORT: …“ (or QUESTION/ANSWER); tolerant of extra words and thinking blocks. */
+/** Reads one or more „FRAGE: … ANTWORT: …“ blocks (or QUESTION/ANSWER); tolerant of extra words and thinking blocks. */
 export function parseAnswer(raw: string): SolveAnswer {
   const text = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/\*\*/g, '').trim();
-  const q = /(?:FRAGE|QUESTION)\s*:\s*([\s\S]*?)(?=\n\s*(?:ANTWORT|ANSWER)\s*:|$)/i.exec(text);
-  const a = /(?:ANTWORT|ANSWER)\s*:\s*([\s\S]*)$/i.exec(text);
-  const question = (q?.[1] || '').trim(), answer = (a?.[1] || (q ? '' : text)).trim();
-  const none = /^(KEINE|NONE|ANTWORT\s*:|ANSWER\s*:)/i.test(question) || !answer || /^(KEINE|NONE)\b/i.test(answer);
-  return { question: none ? '' : question, answer: none ? '' : answer, found: !none };
+  const items: SolveItem[] = [];
+  const block = /(?:FRAGE|QUESTION)\s*\d*\s*:\s*([\s\S]*?)\n\s*(?:ANTWORT|ANSWER)\s*\d*\s*:\s*([\s\S]*?)(?=\n\s*(?:FRAGE|QUESTION)\s*\d*\s*:|$)/gi;
+  for (let m; (m = block.exec(text));) {
+    const question = m[1].trim(), answer = m[2].trim();
+    if (!answer || /^(KEINE|NONE)\b/i.test(question) || /^(KEINE|NONE)\b/i.test(answer) || /^(ANTWORT|ANSWER)\s*:/i.test(question)) continue;
+    if (!items.some(x => x.question.toLowerCase() === question.toLowerCase())) items.push({ question, answer });
+  }
+  // A reply without the format (some small models) counts as one answer without a title.
+  if (!items.length && !/(?:FRAGE|QUESTION)\s*\d*\s*:/i.test(text) && text && !/^(KEINE|NONE)\b/i.test(text)) items.push({ question: '', answer: text });
+  const list = items.slice(0, MAX_ITEMS);
+  if (!list.length) return { question: '', answer: '', found: false, items: [] };
+  if (list.length === 1) return { question: list[0].question, answer: list[0].answer, found: true, items: list };
+  return { question: '', answer: list.map((x, n) => `${n + 1}. ${x.question}\n${x.answer}`).join('\n\n'), found: true, items: list };
 }
 
 export function cleanRequest(body: unknown): SolveRequest | null {
@@ -79,7 +90,7 @@ export function cleanRequest(body: unknown): SolveRequest | null {
   return { text, lang, subject };
 }
 
-const userPrompt = (r: SolveRequest) => `${r.subject ? `Fach: ${r.subject}\n` : ''}Unterricht (die letzten 90 Sekunden):\n"""${r.text}"""`;
+const userPrompt = (r: SolveRequest) => `${r.subject ? `Fach: ${r.subject}\n` : ''}Unterricht (die letzten 90 Sekunden), beantworte alle Fragen darin:\n"""${r.text}"""`;
 
 class Busy extends Error {}
 

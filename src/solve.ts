@@ -79,15 +79,18 @@ const device = () => {
   catch { return 'anon'; }
 };
 
-export type SolveResult = { question: string; answer: string; found: boolean };
+export type SolveItem = { question: string; answer: string };
+/** Every question of the excerpt in `items` (newer server); `question`/`answer` hold one combined answer. */
+export type SolveResult = { question: string; answer: string; found: boolean; items: SolveItem[] };
 export type SolveError = 'offline' | 'busy' | 'slow' | 'failed';
 export class SolveFailure extends Error { constructor(public kind: SolveError) { super(kind); } }
 
 export async function askSolve(text: string, lang: string, subject?: string): Promise<SolveResult> {
   if (mock() && !SOLVE.url) {
     await new Promise(r => setTimeout(r, 1400));
-    if (/keine frage/i.test(text)) return { question: '', answer: '', found: false };
-    return { question: 'Was entsteht bei der Fotosynthese aus Wasser und Kohlenstoffdioxid?', answer: 'Mit Lichtenergie entstehen Traubenzucker (Glukose) und Sauerstoff:\n6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂', found: true };
+    if (/keine frage/i.test(text)) return { question: '', answer: '', found: false, items: [] };
+    const items = [{ question: 'Was entsteht bei der Fotosynthese aus Wasser und Kohlenstoffdioxid?', answer: 'Mit Lichtenergie entstehen Traubenzucker (Glukose) und Sauerstoff:\n6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂' }, { question: 'Wo in der Zelle läuft die Fotosynthese ab?', answer: 'In den Chloroplasten.' }];
+    return { question: '', answer: items.map((x, n) => `${n + 1}. ${x.question}\n${x.answer}`).join('\n\n'), found: true, items };
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new SolveFailure('offline');
   const c = new AbortController(), timer = setTimeout(() => c.abort(), 25000);
@@ -101,7 +104,9 @@ export async function askSolve(text: string, lang: string, subject?: string): Pr
     if (res.status === 503) throw new SolveFailure('busy');
     if (!res.ok) throw new SolveFailure('failed');
     const data = await res.json() as Partial<SolveResult>;
-    return { question: String(data.question || ''), answer: String(data.answer || ''), found: !!data.found };
+    const question = String(data.question || ''), answer = String(data.answer || '');
+    const items = Array.isArray(data.items) ? data.items.filter(x => x && typeof x.answer === 'string' && x.answer.trim()).map(x => ({ question: String(x.question || ''), answer: String(x.answer) })) : [];
+    return { question, answer, found: !!data.found, items: items.length ? items : answer ? [{ question, answer }] : [] };
   } catch (e) {
     if (e instanceof SolveFailure) throw e;
     throw new SolveFailure(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'failed');
