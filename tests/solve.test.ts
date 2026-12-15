@@ -8,8 +8,8 @@ const worker = await import('../server/solve/src/index');
 
 describe('coin shop', () => {
   beforeEach(() => mem.clear());
-  it('offers 1 → 1, 3 → 5 and 6 → 10 coins', () => {
-    expect(COIN_PACKS).toEqual([{ ads: 1, coins: 1 }, { ads: 3, coins: 5 }, { ads: 6, coins: 10 }]);
+  it('offers 1 → 1, 3 → 5 and 5 → 10 coins', () => {
+    expect(COIN_PACKS).toEqual([{ ads: 1, coins: 1 }, { ads: 3, coins: 5 }, { ads: 5, coins: 10 }]);
   });
   it('adds a whole bonus at once', () => {
     addCoin(1); addCoin(1); addCoin(1); expect(addCoin(2)).toBe(5);

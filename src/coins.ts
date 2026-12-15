@@ -42,7 +42,7 @@ export const addCoin = (amount = 1): number => {
 
 /** The coin shop: watch several ads in a row and get more coins (a coin is always worth the same: one ad less). */
 export type CoinPack = { ads: number; coins: number };
-export const COIN_PACKS: CoinPack[] = [{ ads: 1, coins: 1 }, { ads: 3, coins: 5 }, { ads: 6, coins: 10 }];
+export const COIN_PACKS: CoinPack[] = [{ ads: 1, coins: 1 }, { ads: 3, coins: 5 }, { ads: 5, coins: 10 }];
 
 /** Uses one coin if there is one; returns the coins left, or null when there was none. */
 export const spendCoin = (): number | null => {

@@ -2071,7 +2071,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .tr-continue small{display:block;margin-top:2px;font-size:13px;color:#7a6a5f;line-height:1.35}
 .tr-continue-icon{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#fdecea;color:#e5484d}
 
-/* Münz-Shop: drei Pakete (1, 3, 6 Werbungen), ruhig und neutral; nur der Start-Knopf ist Mandarine */
+/* Münz-Shop: drei Pakete (1, 3, 5 Werbungen), ruhig und neutral; nur der Start-Knopf ist Mandarine */
 .coin-packs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
 .coin-pack{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 6px 12px;border-radius:18px;border:1.5px solid var(--hs-soft-line,#ece7e1);background:#fff;color:#22201f;cursor:pointer;font:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
 .coin-pack:hover:not(:disabled){transform:translateY(-1px)}
