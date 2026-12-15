@@ -5,7 +5,7 @@ import { HandwriteNative, hasNative } from './native';
 import type { Lecture } from './lecture';
 
 /**
- * „Lösen“ während einer Aufnahme: die letzten etwa 90 Sekunden Text (kein Ton) gehen an unseren
+ * „Lösen“ während einer Aufnahme: die letzten etwa 2 Minuten Text (kein Ton) gehen an unseren
  * Server (server/solve, Cloudflare Worker), der die zuletzt gestellte Frage findet und kurz beantwortet.
  * Kosten (vom Inhaber so gewünscht): 3 Lösungen am Tag kostenlos, danach kostet jede zweite 1 Münze
  * (eine Münze pro Lösung). Werbung gibt es dafür nie, weil gerade aufgenommen wird.
@@ -15,7 +15,7 @@ export const SOLVE = {
   url: 'https://handwritten-solve.hubertus-viralcut-6cc655.workers.dev',
   /** Must match APP_KEY in server/solve/wrangler.toml. Not a secret, only keeps random callers away. */
   key: 'hw-solve-2026-7f3c9a',
-  seconds: 90,
+  seconds: 120,
   freePerDay: 3,
   solvesPerCoin: 1,
 };
@@ -61,16 +61,16 @@ export function chargeSolve(cost: SolveCost) {
 const subscribe = (l: () => void) => { listeners.add(l); const s = (e: StorageEvent) => { if (e.key === KEY) l(); }; window.addEventListener('storage', s); return () => { listeners.delete(l); window.removeEventListener('storage', s); }; };
 export const useSolveDay = () => useSyncExternalStore(subscribe, readDay, readDay);
 
-/** Whether the person already agreed that the last 90 seconds of text go to our server. */
+/** Whether the person already agreed that the last 2 minutes of text go to our server. */
 export const solveAgreed = () => { try { return localStorage.getItem(OK) === '1'; } catch { return false; } };
 export const agreeSolve = () => { try { localStorage.setItem(OK, '1'); } catch { /* private mode */ } syncNative(); if (hasNative()) void HandwriteNative.solveNotifications().catch(() => undefined); };
 
-/** Only the text of roughly the last 90 seconds (whole passages that end inside that window, plus what is still being recognised). */
+/** Only the text of roughly the last 2 minutes (whole passages that end inside that window, plus what is still being recognised). */
 export function recentText(l: Pick<Lecture, 'passages' | 'volatile' | 'duration'>, seconds = SOLVE.seconds) {
   const from = Math.max(0, (l.duration || 0) - seconds);
   const parts = l.passages.filter(p => p.end >= from).map(p => p.text.trim()).filter(Boolean);
   const v = l.volatile?.trim(); if (v) parts.push(v);
-  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(-3000);
+  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(-4500);
 }
 
 /** A random ID per device, only used by the server to limit how often one device asks per minute. */

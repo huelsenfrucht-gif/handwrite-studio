@@ -37,7 +37,7 @@ describe('Lösen: costs', () => {
   });
 });
 
-describe('Lösen: only the last 90 seconds', () => {
+describe('Lösen: only the last 2 minutes', () => {
   it('sends passages that end inside the window plus what is still being recognised', () => {
     const text = recentText({ duration: 300, passages: [{ start: 0, end: 100, text: 'Alt.' }, { start: 100, end: 215, text: 'Fast weg.' }, { start: 215, end: 290, text: 'Was entsteht bei der Fotosynthese?' }], volatile: 'Na, wer weiß es' });
     expect(text).toBe('Fast weg. Was entsteht bei der Fotosynthese? Na, wer weiß es');
@@ -58,15 +58,36 @@ describe('Lösen: server', () => {
     expect(worker.cleanRequest(null)).toBeNull();
     expect(worker.cleanRequest({ text: 'kurz' })).toBeNull();
     const r = worker.cleanRequest({ text: 'a '.repeat(5000), lang: 'x;drop', subject: 'Bio<script>' })!;
-    expect(r.text.length).toBeLessThanOrEqual(4000); expect(r.lang).toBe('de'); expect(r.subject).toBe('Bioscript');
+    expect(r.text.length).toBeLessThanOrEqual(5000); expect(r.lang).toBe('de'); expect(r.subject).toBe('Bioscript');
   });
   it('falls back to the next free model and never calls two at once', async () => {
+    worker.resetHealth();
     const calls: string[] = [];
     const env = { AI: { run: vi.fn(async (model: string) => { calls.push(model); if (calls.length === 1) throw new Error('quota'); return { response: 'FRAGE: Wer?\nANTWORT: Bismarck.' }; }) } };
     expect(await worker.solve(env, { text: 'Wer wurde 1871 Kanzler?', lang: 'de' })).toMatchObject({ question: 'Wer?', answer: 'Bismarck.', found: true });
-    expect(calls).toEqual(['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fp8-fast']);
+    expect(calls).toEqual(['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
+  });
+  it('uses Groq first only with a key, rests a provider after its daily limit and never runs disallowed ones', async () => {
+    worker.resetHealth();
+    const order = (env: Record<string, unknown>) => worker.usable({ AI: { run: async () => ({}) }, ...env }).map(p => p.id);
+    expect(order({})).toEqual(['cf-gpt-oss-120b', 'cf-llama-3.3-70b', 'cf-gpt-oss-20b']);
+    expect(order({ GROQ_API_KEY: 'k', SAMBANOVA_API_KEY: 'k' })).toEqual(['groq-gpt-oss-120b', 'cf-gpt-oss-120b', 'groq-qwen3.8-27b', 'cf-llama-3.3-70b', 'groq-gpt-oss-20b', 'cf-gpt-oss-20b']);
+    const seen: string[] = [];
+    const env = { AI: { run: vi.fn(async (model: string) => { seen.push(model); if (model.includes('120b')) throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); return { response: 'FRAGE: Was ist 2+2?\nANTWORT: 4' }; }) } };
+    expect((await worker.solve(env, { text: 'Was ist zwei plus zwei?', lang: 'de' })).answer).toBe('4');
+    expect(order({})).toEqual(['cf-llama-3.3-70b', 'cf-gpt-oss-20b']);
+    seen.length = 0; await worker.solve(env, { text: 'Was ist zwei plus zwei?', lang: 'de' });
+    expect(seen).toEqual(['@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
+  });
+  it('shares one answer between identical requests at the same moment', async () => {
+    worker.resetHealth();
+    let n = 0; const env = { AI: { run: async () => { n++; await new Promise(r => setTimeout(r, 20)); return { response: 'FRAGE: A?\nANTWORT: B' }; } } };
+    const r = { text: 'Was ist A eigentlich genau?', lang: 'de', subject: '' };
+    await Promise.all([worker.solveShared(env, r), worker.solveShared(env, r), worker.solveShared(env, r)]);
+    expect(n).toBe(1);
   });
   it('answers 503 when every free quota is used up, 403 without the app key', async () => {
+    worker.resetHealth();
     const env = { APP_KEY: 'k', AI: { run: async () => { throw new Error('quota'); } } };
     const req = (key: string) => new Request('https://x/solve', { method: 'POST', headers: { 'x-handwritten-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Was ist Photosynthese genau?' }) });
     expect((await worker.default.fetch(req('falsch'), env)).status).toBe(403);

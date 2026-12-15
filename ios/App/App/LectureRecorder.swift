@@ -827,14 +827,14 @@ final class LectureSession {
     var status: String { queue.sync { state } }
 
     /// „Lösen“ from Control Center: only the text of roughly the last `seconds` (like recentText in src/solve.ts).
-    func recentText(seconds: Double = 90) -> (text: String, subject: String)? {
+    func recentText(seconds: Double = 120) -> (text: String, subject: String)? {
         queue.sync {
             guard state == "recording" || state == "paused" else { return nil }
             let from = max(0, recorded - seconds)
             var parts = passages.filter { $0.end >= from }.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             let v = volatile.trimmingCharacters(in: .whitespacesAndNewlines)
             if !v.isEmpty { parts.append(v) }
-            return (String(parts.joined(separator: " ").suffix(3000)), subject == "general" ? "" : subject)
+            return (String(parts.joined(separator: " ").suffix(4500)), subject == "general" ? "" : subject)
         }
     }
 

@@ -35,13 +35,13 @@ export function SolvePanel({ live, subject, ask, onClose }: { live: Lecture; sub
   const run = async () => {
     if (busy.current) return;
     const text = recentText(liveRef.current);
-    if (text.length < 12) { setView({ kind: 'message', text: t('In den letzten 90 Sekunden wurde noch nichts erkannt.') }); return; }
+    if (text.length < 12) { setView({ kind: 'message', text: t('In den letzten 2 Minuten wurde noch nichts erkannt.') }); return; }
     const cost = nextCost();
     if (cost === 'none') { setView({ kind: 'message', text: t('Die 3 kostenlosen Lösungen für heute sind aufgebraucht und du hast keine Münzen. Münzen sammelst du nach der Aufnahme in deinem Münzkonto.') }); return; }
     busy.current = true; setView({ kind: 'loading' }); setCopied(false);
     try {
       const r = await askSolve(text, getLang(), subject);
-      if (!r.found || !r.items.length) { setView({ kind: 'message', text: t('In den letzten 90 Sekunden wurde keine klare Frage gestellt.'), retry: true }); return; }
+      if (!r.found || !r.items.length) { setView({ kind: 'message', text: t('In den letzten 2 Minuten wurde keine klare Frage gestellt.'), retry: true }); return; }
       chargeSolve(cost); success();
       setView({ kind: 'result', r: { ...r, items: r.items.map(x => ({ question: mathText(x.question), answer: mathText(x.answer) })) } });
     } catch (e) {
@@ -64,7 +64,7 @@ export function SolvePanel({ live, subject, ask, onClose }: { live: Lecture; sub
     </div>
     {view.kind === 'consent' && <><div className="solve-body">
       <div className="solve-intro"><Mascot mood="happy" size={56} /><p className="solve-lead">{t('Lösen findet die Fragen aus dem Unterricht und schlägt zu jeder eine kurze Antwort vor.')}</p></div>
-      <p className="solve-small">{t('Dafür geht nur der Text der letzten 90 Sekunden (kein Ton) an unseren Server und wird dort von einer KI beantwortet. Gespeichert wird nichts. Die Antwort kann falsch sein – prüf sie selbst.')}</p>
+      <p className="solve-small">{t('Dafür geht nur der Text der letzten 2 Minuten (kein Ton) an unseren Server und wird dort von einer KI beantwortet. Gespeichert wird nichts. Die Antwort kann falsch sein – prüf sie selbst.')}</p>
     </div>
     <Foot><button className="button" onClick={onClose}>{t('Abbrechen')}</button><button className="button primary" onClick={() => { agreeSolve(); void run(); }}>{t('Verstanden, lösen')}</button></Foot></>}
     {view.kind === 'loading' && <div className="solve-body solve-wait"><Mascot mood="think" size={56} /><p>{t('Klecks sucht die Fragen …')}</p></div>}

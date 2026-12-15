@@ -18,9 +18,7 @@ namespace_id = "1001"
 simple = { limit = 6, period = 60 }
 
 [vars]
-MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
-GROQ_MODEL = "openai/gpt-oss-120b"
 # APP_KEY muss zu SOLVE.key in src/solve.ts passen
 APP_KEY = "hw-solve-2026-7f3c9a"
-# Optional, für bessere Antworten: wrangler secret put GROQ_API_KEY
+# Anbieter und Modelle: src/providers.ts. Mehr kostenlose Lösungen mit Groq:
+#   npx wrangler secret put GROQ_API_KEY

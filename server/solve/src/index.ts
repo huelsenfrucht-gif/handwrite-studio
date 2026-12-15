@@ -1,25 +1,23 @@
 /**
- * „Lösen“ für Handwritten: ein Cloudflare Worker, der aus den letzten etwa 90 Sekunden Unterrichtstext
- * die zuletzt gestellte Frage oder Aufgabe herausfindet und kurz beantwortet.
+ * „Lösen“ für Handwritten: ein Cloudflare Worker, der aus den letzten etwa 2 Minuten Unterrichtstext
+ * alle gestellten Fragen herausfindet und kurz beantwortet.
  *
  * Was ankommt: nur Text (kein Ton, kein Name, keine Kennung außer einer zufälligen Geräte-ID für das
  * Ratenlimit). Nichts wird gespeichert oder protokolliert (keine Prompts, keine Antworten in Logs).
  *
  * Anbieter, in dieser Reihenfolge, nur kostenlose Kontingente (kein Weg zu Kosten):
- *   1. Groq (nur wenn GROQ_API_KEY als Secret gesetzt ist; Free-Tier ohne Zahlungsmittel)
- *   2. Cloudflare Workers AI MODEL (Free-Plan: 10.000 Neurons am Tag, danach Fehler statt Rechnung)
- *   3. Cloudflare Workers AI FALLBACK_MODEL (kleiner, braucht weniger vom Tageskontingent)
+ *   siehe src/providers.ts (Cloudflare Workers AI immer, Groq nur mit Schlüssel)
  * Sind alle erschöpft, antwortet der Worker mit 503 „busy“, die App sagt dann freundlich Bescheid.
  */
+
+import { PROVIDERS, type Provider } from './providers';
 
 export type Env = {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   APP_KEY?: string;
-  MODEL?: string;
-  FALLBACK_MODEL?: string;
-  GROQ_API_KEY?: string;
-  GROQ_MODEL?: string;
+  /** API-Schlüssel der Anbieter (Secrets), z. B. GROQ_API_KEY. */
+  [key: string]: unknown;
 };
 
 export type SolveRequest = { text: string; lang?: string; subject?: string };
@@ -28,31 +26,32 @@ export type SolveItem = { question: string; answer: string };
  *  one question → as before; several → no title and all of them, numbered, in `answer`. */
 export type SolveAnswer = { question: string; answer: string; found: boolean; items: SolveItem[] };
 
-const MAX_TEXT = 4000, MAX_TOKENS = 900, MAX_ITEMS = 6;
-const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const DEFAULT_FALLBACK = '@cf/meta/llama-3.1-8b-instruct-fp8-fast';
-const DEFAULT_GROQ = 'openai/gpt-oss-120b';
+const MAX_TEXT = 5000, MAX_TOKENS = 2000, MAX_ITEMS = 6;
 
 export function systemPrompt(lang: string) {
   const en = lang.startsWith('en');
   return en
-    ? `You help a student during a lesson. You get the last 90 seconds of what was said in class (speech recognition, may contain errors).
+    ? `You help a student during a lesson. You get the last 2 minutes of what was said in class (speech recognition, may contain errors).
 Find EVERY question or task asked to the class in this excerpt (e.g. "What is …?", "Calculate …", "Name three …", "Why …?"), in the order they were asked – not only the last one. Ignore small talk and organisation. If the same question is repeated, list it once.
 Answer each one the way a good student would answer in class: correct, short, easy to say out loud.
 - Knowledge question: 1–3 sentences.
 - Calculation: the result first; steps (at most 3, short) only if the calculation is not trivial.
-- Never invent numbers or facts that are missing from the task. If the task is incomplete, say what is missing.
+- Accuracy first: double-check every number (units, signs, times) and every fact (years, names); state only what you are sure of.
+- Speech recognition makes mistakes: read \"x squared\" as x², recognise misspelled terms from context. Use the earlier text as context (topic, numbers of the task).
+- Never invent numbers or facts that are missing from the task. If the task is incomplete, say briefly what is missing.
 - Write formulas with Unicode (², π, √), no LaTeX.
 If there is no clear question or task, write exactly NONE after QUESTION.
 Reply in exactly this format, one block per question (at most 6), nothing else:
 QUESTION: <the question in one sentence>
 ANSWER: <the answer>`
-    : `Du hilfst einer Schülerin oder einem Schüler im Unterricht. Du bekommst die letzten 90 Sekunden aus dem Unterricht als Text (Spracherkennung, kann Fehler enthalten).
+    : `Du hilfst einer Schülerin oder einem Schüler im Unterricht. Du bekommst die letzten 2 Minuten aus dem Unterricht als Text (Spracherkennung, kann Fehler enthalten).
 Finde JEDE Frage oder Aufgabe, die der Klasse in diesem Ausschnitt gestellt wurde (z. B. „Was ist …?“, „Berechnet …“, „Nennt drei …“, „Warum …?“), in der Reihenfolge, in der sie gestellt wurden – nicht nur die letzte. Smalltalk und Organisatorisches ignorierst du. Wird dieselbe Frage wiederholt, nimm sie nur einmal.
 Beantworte jede so, wie ein guter Schüler sich melden würde: richtig, kurz, gut laut vorzulesen.
 - Wissensfrage: 1–3 Sätze.
 - Rechnung: zuerst das Ergebnis; Rechenschritte (höchstens 3, kurz) nur, wenn die Rechnung nicht ganz einfach ist.
-- Erfinde keine Zahlen oder Fakten, die in der Aufgabe fehlen. Ist die Aufgabe unvollständig, sag, was fehlt.
+- Genauigkeit vor Tempo: Rechne jede Zahl sorgfältig nach (Einheiten, Vorzeichen, Uhrzeiten), prüfe Fakten (Jahreszahlen, Namen) und gib nur an, was du sicher weißt.
+- Die Spracherkennung macht Fehler: Lies „x Quadrat“ als x², „durch“ als ÷, erkenne falsch geschriebene Fachwörter am Zusammenhang. Nutze den Text davor als Zusammenhang (Thema, Zahlen aus der Aufgabe).
+- Erfinde keine Zahlen oder Fakten, die in der Aufgabe fehlen. Ist die Aufgabe unvollständig, sag kurz, was fehlt.
 - Formeln mit Unicode (², π, √), kein LaTeX.
 - Antworte auf Deutsch, außer die Frage war in einer Fremdsprache (Englisch-, Französisch-, Spanischunterricht): dann in dieser Sprache.
 Gibt es keine klare Frage oder Aufgabe, schreib nach FRAGE genau KEINE.
@@ -90,57 +89,108 @@ export function cleanRequest(body: unknown): SolveRequest | null {
   return { text, lang, subject };
 }
 
-const userPrompt = (r: SolveRequest) => `${r.subject ? `Fach: ${r.subject}\n` : ''}Unterricht (die letzten 90 Sekunden), beantworte alle Fragen darin:\n"""${r.text}"""`;
+const userPrompt = (r: SolveRequest) => `${r.subject ? `Fach: ${r.subject}\n` : ''}Unterricht (die letzten 2 Minuten), beantworte alle Fragen darin:\n"""${r.text}"""`;
 
 class Busy extends Error {}
+class Limited extends Error { constructor(msg: string, public untilMs: number) { super(msg); } }
 
-async function viaGroq(env: Env, r: SolveRequest, signal: AbortSignal): Promise<string> {
-  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+const messages = (r: SolveRequest) => [{ role: 'system', content: systemPrompt(r.lang || 'de') }, { role: 'user', content: userPrompt(r) }];
+const nextUtcMidnight = (now: number) => { const d = new Date(now); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); };
+/** How long a provider rests after hitting a limit: until the daily reset for daily quotas, else Retry-After or a minute. */
+function restUntil(status: number, text: string, retryAfter: string | null, now: number) {
+  if (/daily|per day|\bday\b|4006|neurons|quota/i.test(text)) return status === 429 && !/daily|per day|4006|neurons/i.test(text) ? now + 60_000 : nextUtcMidnight(now);
+  const s = Number(retryAfter); return now + (Number.isFinite(s) && s > 0 ? Math.min(s, 3600) * 1000 : 60_000);
+}
+
+async function viaOpenAI(p: Provider, key: string, r: SolveRequest, signal: AbortSignal): Promise<string> {
+  const res = await fetch(`${p.baseUrl}/chat/completions`, {
     method: 'POST', signal,
-    headers: { authorization: `Bearer ${env.GROQ_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: env.GROQ_MODEL || DEFAULT_GROQ, temperature: 0.2, max_tokens: MAX_TOKENS, messages: [{ role: 'system', content: systemPrompt(r.lang || 'de') }, { role: 'user', content: userPrompt(r) }] }),
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: p.model, temperature: 0.2, max_tokens: MAX_TOKENS, ...p.extra, messages: messages(r) }),
   });
-  if (res.status === 429 || res.status >= 500) throw new Busy(`groq ${res.status}`);
-  if (!res.ok) throw new Error(`groq ${res.status}`);
-  const data = await res.json() as { choices?: { message?: { content?: string } }[] };
+  if (res.status === 429 || res.status === 402 || res.status === 413) { const text = await res.text().catch(() => ''); throw new Limited(`${p.id} ${res.status}`, restUntil(res.status, text, res.headers.get('retry-after'), Date.now())); }
+  if (!res.ok) throw new Error(`${p.id} ${res.status}`);
+  const data = await res.json() as { choices?: { message?: { content?: string | null } }[] };
   return data.choices?.[0]?.message?.content || '';
 }
 
-async function viaWorkersAI(env: Env, model: string, r: SolveRequest): Promise<string> {
-  if (!env.AI) throw new Busy('no ai binding');
-  const out = await env.AI.run(model, { temperature: 0.2, max_tokens: MAX_TOKENS, messages: [{ role: 'system', content: systemPrompt(r.lang || 'de') }, { role: 'user', content: userPrompt(r) }] }) as { response?: string; choices?: { message?: { content?: string } }[] };
-  return out?.response ?? out?.choices?.[0]?.message?.content ?? '';
+async function viaWorkersAI(env: Env, p: Provider, r: SolveRequest): Promise<string> {
+  if (!env.AI) throw new Error('no ai binding');
+  try {
+    const out = await env.AI.run(p.model, { temperature: 0.2, max_tokens: MAX_TOKENS, ...p.extra, messages: messages(r) }) as { response?: unknown; choices?: { message?: { content?: string | null } }[] };
+    return (typeof out?.response === 'string' ? out.response : '') || out?.choices?.[0]?.message?.content || '';
+  } catch (e) {
+    const msg = String((e as Error)?.message || e);
+    if (/4006|daily free allocation|neurons|quota|capacity|429|rate/i.test(msg)) throw new Limited(`${p.id} ${msg.slice(0, 80)}`, restUntil(429, msg, null, Date.now()));
+    throw e;
+  }
 }
 
-/** Tries the free providers one after another; never two at once (that would waste free quota). */
-export async function solve(env: Env, r: SolveRequest): Promise<SolveAnswer> {
-  const steps: (() => Promise<string>)[] = [];
-  if (env.GROQ_API_KEY) steps.push(() => { const c = new AbortController(); const tm = setTimeout(() => c.abort(), 12000); return viaGroq(env, r, c.signal).finally(() => clearTimeout(tm)); });
-  steps.push(() => viaWorkersAI(env, env.MODEL || DEFAULT_MODEL, r));
-  steps.push(() => viaWorkersAI(env, env.FALLBACK_MODEL || DEFAULT_FALLBACK, r));
-  for (const step of steps) {
-    try { const raw = await step(); if (raw.trim()) return parseAnswer(raw); }
-    catch (e) { console.warn('[solve] provider failed', (e as Error).message); }
+/** Health of each provider, kept while this server instance lives (no content, nothing stored). */
+type Health = { restUntil: number; fails: number; ok: number; errors: number; limited: number; ms: number };
+const health = new Map<string, Health>();
+const stat = (id: string) => { let h = health.get(id); if (!h) health.set(id, h = { restUntil: 0, fails: 0, ok: 0, errors: 0, limited: 0, ms: 0 }); return h; };
+export const resetHealth = () => health.clear();
+
+/** Providers that may run now: allowed, key present (if needed), not resting after a limit or repeated errors. */
+export function usable(env: Env, now = Date.now(), list = PROVIDERS) {
+  return list.filter(p => p.allowed && (p.kind === 'workers-ai' ? !!env.AI : typeof env[p.keyEnv || ''] === 'string' && !!env[p.keyEnv || '']) && stat(p.id).restUntil <= now);
+}
+
+/** Tries the free providers one after another (never two at once – that would waste free quota). */
+export async function solve(env: Env, r: SolveRequest, list = PROVIDERS): Promise<SolveAnswer> {
+  for (const p of usable(env, Date.now(), list)) {
+    const h = stat(p.id), started = Date.now(), c = new AbortController(), timer = setTimeout(() => c.abort(), p.timeoutMs);
+    try {
+      const raw = p.kind === 'openai' ? await viaOpenAI(p, String(env[p.keyEnv || '']), r, c.signal) : await Promise.race([viaWorkersAI(env, p, r), new Promise<string>((_, no) => c.signal.addEventListener('abort', () => no(new Error('timeout'))))]);
+      if (!raw.trim()) throw new Error(`${p.id} empty`);
+      h.ok++; h.fails = 0; h.ms = h.ms ? Math.round(h.ms * 0.8 + (Date.now() - started) * 0.2) : Date.now() - started;
+      return parseAnswer(raw);
+    } catch (e) {
+      if (e instanceof Limited) { h.limited++; h.restUntil = e.untilMs; }
+      else { h.errors++; if (++h.fails >= 3) { h.restUntil = Date.now() + 120_000; h.fails = 0; } }
+      console.warn('[solve] provider failed', p.id, (e as Error).message);
+    } finally { clearTimeout(timer); }
   }
   throw new Busy('all providers busy');
 }
 
-const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, x-handwritten-key, x-device' };
+/** Identical requests at the same moment (e.g. a whole class taps „Lösen“) share one answer. */
+const inflight = new Map<string, Promise<SolveAnswer>>();
+export function solveShared(env: Env, r: SolveRequest) {
+  const key = `${r.lang}|${r.subject}|${r.text}`;
+  let p = inflight.get(key);
+  if (!p) { p = solve(env, r).finally(() => inflight.delete(key)); inflight.set(key, p); }
+  return p;
+}
+
+/** Overview for the owner: which providers are on, resting or failing (no content, no keys). */
+export function status(env: Env, now = Date.now()) {
+  return PROVIDERS.map(p => {
+    const h = stat(p.id), keyOk = p.kind === 'workers-ai' ? !!env.AI : !!env[p.keyEnv || ''];
+    return { id: p.id, model: p.model, on: p.allowed && keyOk, allowed: p.allowed, key: p.kind === 'workers-ai' ? 'cloudflare' : keyOk ? 'set' : `missing ${p.keyEnv}`,
+      resting: h.restUntil > now ? new Date(h.restUntil).toISOString() : null, ok: h.ok, errors: h.errors, limited: h.limited, avgMs: h.ms, note: p.note };
+  });
+}
+
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, x-handwritten-key, x-device' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors } });
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
-    if (req.method !== 'POST' || url.pathname !== '/solve') return json({ error: 'not_found' }, 404);
+    const isStatus = req.method === 'GET' && url.pathname === '/status';
+    if (!isStatus && (req.method !== 'POST' || url.pathname !== '/solve')) return json({ error: 'not_found' }, 404);
     // Not a real secret (it ships inside the app), but it keeps random callers away.
-    if (env.APP_KEY && req.headers.get('x-handwritten-key') !== env.APP_KEY) return json({ error: 'forbidden' }, 403);
+    if (env.APP_KEY && req.headers.get('x-handwritten-key') !== env.APP_KEY && url.searchParams.get('key') !== env.APP_KEY) return json({ error: 'forbidden' }, 403);
+    if (isStatus) return json({ time: new Date().toISOString(), note: 'Nur diese Server-Instanz, seit ihrem Start.', providers: status(env) });
     if (Number(req.headers.get('content-length') || 0) > 20000) return json({ error: 'too_large' }, 413);
     const device = (req.headers.get('x-device') || req.headers.get('cf-connecting-ip') || 'anon').slice(0, 64);
     if (env.LIMITER && !(await env.LIMITER.limit({ key: device })).success) return json({ error: 'slow_down' }, 429);
     let body: unknown; try { body = await req.json(); } catch { return json({ error: 'bad_request' }, 400); }
     const r = cleanRequest(body); if (!r) return json({ error: 'bad_request' }, 400);
-    try { return json(await solve(env, r)); }
+    try { return json(await solveShared(env, r)); }
     catch { return json({ error: 'busy' }, 503); }
   },
 };
