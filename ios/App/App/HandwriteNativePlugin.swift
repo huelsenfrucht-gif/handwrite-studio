@@ -188,7 +188,7 @@ class MainViewController: CAPBridgeViewController {
 
 /// „Lösen“ in Control Center (SolveIntent): runs in the app's process while a recording is going on,
 /// asks our server (server/solve) and shows the answer as a notification, in whatever app is in front.
-/// Same rules as in the app (src/solve.ts): only the last 2 minutes of text, 3 free a day, then 1 coin per answer.
+/// Same rules as in the app (src/solve.ts): only the last 2 minutes of text, 1 free a day, then 1 coin per answer.
 /// Coins live in the web app, so costs are only noted here and booked there later (solveTake).
 enum SolveNative {
     struct Config: Codable { var url: String; var key: String; var device: String; var lang: String; var agreed: Bool; var day: String; var used: Int; var paid: Int; var coins: Int; var freePerDay: Int; var perCoin: Int }
@@ -222,7 +222,7 @@ enum SolveNative {
         guard c.agreed else { await say("Tippe in Handwritten einmal oben im Aufnahme-Balken auf „Lösen“ und bestätige den Hinweis.", "Tap “Solve” in the recording bar in Handwritten once and confirm the note."); return }
         guard let (text, subject) = LectureSession.shared.recentText() else { await say("„Lösen“ geht nur während einer Aufnahme.", "“Solve” only works while recording."); return }
         guard text.count >= 12 else { await say("In den letzten 2 Minuten wurde noch nichts erkannt.", "Nothing was recognised in the last 2 minutes."); return }
-        guard let price = cost(c) else { await say("Die 3 kostenlosen Lösungen für heute sind aufgebraucht und du hast keine Münzen.", "Your 3 free answers for today are used up and you have no coins."); return }
+        guard let price = cost(c) else { await say("Die kostenlose Lösung für heute ist aufgebraucht und du hast keine Münzen.", "Your free answer for today is used up and you have no coins."); return }
         guard let url = URL(string: c.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/solve") else { return }
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.httpMethod = "POST"

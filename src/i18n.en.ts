@@ -1148,7 +1148,7 @@ export const EN: Record<string, string> = {
   'Nächste Lösung: 1 Münze': 'Next answer: 1 coin',
   'Heute keine kostenlosen Lösungen mehr': 'No free answers left today',
   'In den letzten 2 Minuten wurde noch nichts erkannt.': 'Nothing was recognised in the last 2 minutes.',
-  'Die 3 kostenlosen Lösungen für heute sind aufgebraucht und du hast keine Münzen. Münzen sammelst du nach der Aufnahme in deinem Münzkonto.': 'Your 3 free answers for today are used up and you have no coins. You can collect coins in your coin account after the recording.',
+  'Die kostenlose Lösung für heute ist aufgebraucht und du hast keine Münzen. Münzen sammelst du nach der Aufnahme in deinem Münzkonto.': 'Your free answer for today is used up and you have no coins. You can collect coins in your coin account after the recording.',
   'In den letzten 2 Minuten wurde keine klare Frage gestellt.': 'No clear question was asked in the last 2 minutes.',
   'Keine Internetverbindung. Lösen braucht Internet.': 'No internet connection. Solve needs the internet.',
   'Gerade lösen sehr viele gleichzeitig. Versuch es in ein paar Minuten noch einmal.': 'Lots of people are solving right now. Try again in a few minutes.',

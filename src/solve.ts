@@ -7,7 +7,7 @@ import type { Lecture } from './lecture';
 /**
  * „Lösen“ während einer Aufnahme: die letzten etwa 2 Minuten Text (kein Ton) gehen an unseren
  * Server (server/solve, Cloudflare Worker), der die zuletzt gestellte Frage findet und kurz beantwortet.
- * Kosten (vom Inhaber so gewünscht): 3 Lösungen am Tag kostenlos, danach kostet jede zweite 1 Münze
+ * Kosten (vom Inhaber so gewünscht): 1 Lösung am Tag kostenlos, danach kostet jede 1 Münze
  * (eine Münze pro Lösung). Werbung gibt es dafür nie, weil gerade aufgenommen wird.
  */
 export const SOLVE = {
@@ -16,7 +16,7 @@ export const SOLVE = {
   /** Must match APP_KEY in server/solve/wrangler.toml. Not a secret, only keeps random callers away. */
   key: 'hw-solve-2026-7f3c9a',
   seconds: 120,
-  freePerDay: 3,
+  freePerDay: 1,
   solvesPerCoin: 1,
 };
 const KEY = 'hs-solve', OK = 'hs-solve-ok', DEVICE = 'hs-device';

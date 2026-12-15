@@ -37,7 +37,7 @@ export function SolvePanel({ live, subject, ask, onClose }: { live: Lecture; sub
     const text = recentText(liveRef.current);
     if (text.length < 12) { setView({ kind: 'message', text: t('In den letzten 2 Minuten wurde noch nichts erkannt.') }); return; }
     const cost = nextCost();
-    if (cost === 'none') { setView({ kind: 'message', text: t('Die 3 kostenlosen Lösungen für heute sind aufgebraucht und du hast keine Münzen. Münzen sammelst du nach der Aufnahme in deinem Münzkonto.') }); return; }
+    if (cost === 'none') { setView({ kind: 'message', text: t('Die kostenlose Lösung für heute ist aufgebraucht und du hast keine Münzen. Münzen sammelst du nach der Aufnahme in deinem Münzkonto.') }); return; }
     busy.current = true; setView({ kind: 'loading' }); setCopied(false);
     try {
       const r = await askSolve(text, getLang(), subject);
