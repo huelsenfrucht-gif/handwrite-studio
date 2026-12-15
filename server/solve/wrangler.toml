@@ -1,0 +1,26 @@
+# „Lösen“ für Handwritten – Cloudflare Worker (Free-Plan, keine Kosten möglich, solange der Plan nicht hochgestuft wird)
+name = "handwritten-solve"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Keine Prompts oder Antworten protokollieren
+[observability]
+enabled = false
+
+[ai]
+binding = "AI"
+
+# Höchstens 6 Anfragen pro Minute und Gerät
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 6, period = 60 }
+
+[vars]
+MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+GROQ_MODEL = "openai/gpt-oss-120b"
+# APP_KEY muss zu SOLVE.key in src/solve.ts passen
+APP_KEY = "hw-solve-2026-7f3c9a"
+# Optional, für bessere Antworten: wrangler secret put GROQ_API_KEY

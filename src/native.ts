@@ -12,6 +12,9 @@ interface HandwriteNativePlugin {
   saveFile(options: { uri: string; name: string; mime: string }): Promise<{ saved: boolean }>;
   takePendingAction(): Promise<{ action?: 'new' | 'record' }>;
   teacherApp(options: { app?: string }): Promise<{ app: string }>;
+  solveSync(options: Record<string, unknown>): Promise<void>;
+  solveTake(): Promise<{ charges: string[] }>;
+  solveNotifications(): Promise<{ granted: boolean }>;
 }
 
 /** The app's own Swift plugin (ios/App/App/HandwriteNativePlugin.swift). */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Languages, BellRing, ALargeSmall, AlignLeft, AlignRight, ArchiveRestore, ChevronRight, IndentIncrease, Minus, Plus, CircleHelp, FileText, Folder, HardDriveDownload, Info, Maximize2, Mail, Megaphone, PenLine, ShieldCheck, UserRound, Smartphone, Type, Waves, X } from 'lucide-react';
-import { DEFAULT_LINE_START_SHIFT, NEW_MARGIN_LEFT_MM, NEW_MARGIN_RIGHT_MM, PEN_WIDTHS, defaultSettings, type Library, type Profile } from './model';
+import { DEFAULT_LINE_START_SHIFT, NEW_MARGIN_LEFT_MM, NEW_MARGIN_RIGHT_MM, PEN_MAX, PEN_MIN, PEN_STEP, defaultSettings, type Library, type Profile } from './model';
 import { isUnder16, setUnder16 } from './nativeAds';
 import { getLang, locale, setLang, t, type Lang } from './i18n';
 import { TeacherAppPicker } from './Tutorial';
@@ -52,7 +52,7 @@ export function SettingsSheet(props: {
 
         <Group id="st-docs" title={t('Neue Dokumente')} footer={t('Gilt für neue Dokumente.')}>
           <label className="st-row st-select"><span className="st-icon"><Type size={18} /></span><span className="st-label">{t('Handschrift')}</span><select value={props.defaults.profileId && props.profiles.some(p => p.id === props.defaults.profileId) ? props.defaults.profileId : 'demo'} onChange={e => props.onDefaults({ profileId: e.target.value })}><option value="demo">{t('Studio-Schrift · Demo')}</option>{props.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label className="st-row st-select"><span className="st-icon"><PenLine size={18} /></span><span className="st-label">{t('Stiftstärke')}</span><select value={props.defaults.penWidth ?? 1.7} onChange={e => props.onDefaults({ penWidth: +e.target.value })}>{PEN_WIDTHS.map(v => <option key={v} value={v}>{v.toLocaleString(locale())} px</option>)}</select></label>
+          <Stepper icon={<PenLine size={18} />} label={t('Stiftstärke')} value={props.defaults.penWidth ?? 1.7} min={PEN_MIN} max={PEN_MAX} step={PEN_STEP} unit="px" onChange={v => props.onDefaults({ penWidth: +v.toFixed(1) })} />
           <Stepper icon={<AlignLeft size={18} />} label={t('Textrand links')} value={props.defaults.marginLeft ?? NEW_MARGIN_LEFT_MM} min={0} max={40} step={0.5} unit="mm" onChange={v => props.onDefaults({ marginLeft: v })} />
           <Stepper icon={<AlignRight size={18} />} label={t('Textrand rechts')} value={props.defaults.marginRight ?? NEW_MARGIN_RIGHT_MM} min={0} max={40} step={0.5} unit="mm" onChange={v => props.onDefaults({ marginRight: v })} />
           <Stepper icon={<ALargeSmall size={18} />} label={t('Schriftgröße')} value={props.defaults.size ?? defaultSettings.size} min={12} max={60} step={1} unit="px" onChange={v => props.onDefaults({ size: v })} />

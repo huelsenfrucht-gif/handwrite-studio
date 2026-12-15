@@ -94,7 +94,9 @@ export const PT = PAGE.width / 595.28;
 export const GOODNOTES = { linePitch: 25*PT, firstLine: 49.75*PT, lastLine: (841.89-17.64)*PT, gridPitch: 16*PT, gridFirst: 15.75*PT, color: '#d0d2d3', width: .5*PT };
 /** Goodnotes standard: handwriting sized to sit naturally on the ruled lines. */
 export const GOODNOTES_STANDARD = { size: 18, lineHeight: GOODNOTES.linePitch, wordSpacing: 52, paper: 'lined' } satisfies Partial<Settings>;
-export const PEN_WIDTHS = [.8, 1.2, 1.7, 2.2, 3, 4];
+/** Pen width: plus/minus in steps of 0.1 px (like the font size, one step at a time); new documents start at 1.7 px. */
+export const PEN_MIN = .5, PEN_MAX = 5, PEN_STEP = .1;
+export const stepPen = (w: number, dir: 1 | -1) => +Math.min(PEN_MAX, Math.max(PEN_MIN, Math.round(w * 10) / 10 + dir * PEN_STEP)).toFixed(1);
 export const isGoodnotesStandard = (s: Settings) => (Object.keys(GOODNOTES_STANDARD) as (keyof typeof GOODNOTES_STANDARD)[]).every(k => s[k] === GOODNOTES_STANDARD[k]);
 export type Rule = { x1: number; y1: number; x2: number; y2: number };
 /** First baseline and pitch of text lines for the chosen paper. */

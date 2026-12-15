@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mem = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } };
+const { addCoin, coinCount, COIN_PACKS } = await import('../src/coins');
+const { chargeSolve, nextCost, recentText, SOLVE } = await import('../src/solve');
+const worker = await import('../server/solve/src/index');
+
+describe('coin shop', () => {
+  beforeEach(() => mem.clear());
+  it('offers 1 → 1, 3 → 5 and 6 → 10 coins', () => {
+    expect(COIN_PACKS).toEqual([{ ads: 1, coins: 1 }, { ads: 3, coins: 5 }, { ads: 6, coins: 10 }]);
+  });
+  it('adds a whole bonus at once', () => {
+    addCoin(1); addCoin(1); addCoin(1); expect(addCoin(2)).toBe(5);
+    expect(addCoin(-3)).toBe(5);
+  });
+});
+
+describe('Lösen: costs', () => {
+  beforeEach(() => mem.clear());
+  it('three free a day, then one coin per answer', () => {
+    for (let i = 0; i < SOLVE.freePerDay; i++) { expect(nextCost()).toBe('free'); chargeSolve('free'); }
+    expect(nextCost()).toBe('none');
+    addCoin(2);
+    expect(nextCost()).toBe('coin'); chargeSolve('coin');
+    expect(coinCount()).toBe(1);
+    expect(nextCost()).toBe('coin'); chargeSolve('coin');
+    expect(coinCount()).toBe(0);
+    expect(nextCost()).toBe('none');
+  });
+  it('starts fresh the next day but keeps a half-used coin', () => {
+    mem.set('hs-solve', JSON.stringify({ day: '2020-1-1', used: 9, paid: 1 }));
+    expect(nextCost()).toBe('free');
+    for (let i = 0; i < 3; i++) chargeSolve('free');
+    expect(nextCost(0)).toBe('paid');
+  });
+});
+
+describe('Lösen: only the last 90 seconds', () => {
+  it('sends passages that end inside the window plus what is still being recognised', () => {
+    const text = recentText({ duration: 300, passages: [{ start: 0, end: 100, text: 'Alt.' }, { start: 100, end: 215, text: 'Fast weg.' }, { start: 215, end: 290, text: 'Was entsteht bei der Fotosynthese?' }], volatile: 'Na, wer weiß es' });
+    expect(text).toBe('Fast weg. Was entsteht bei der Fotosynthese? Na, wer weiß es');
+  });
+});
+
+describe('Lösen: server', () => {
+  it('reads question and answer, also with extra words', () => {
+    expect(worker.parseAnswer('FRAGE: Was ist 2+3?\nANTWORT: 5')).toEqual({ question: 'Was ist 2+3?', answer: '5', found: true });
+    expect(worker.parseAnswer('<think>hm</think>**QUESTION:** Why?\n**ANSWER:** Because.\nSecond line')).toEqual({ question: 'Why?', answer: 'Because.\nSecond line', found: true });
+    expect(worker.parseAnswer('FRAGE: KEINE\nANTWORT: -').found).toBe(false);
+    expect(worker.parseAnswer('FRAGE:\nANTWORT:').found).toBe(false);
+  });
+  it('rejects broken requests and trims long text', () => {
+    expect(worker.cleanRequest(null)).toBeNull();
+    expect(worker.cleanRequest({ text: 'kurz' })).toBeNull();
+    const r = worker.cleanRequest({ text: 'a '.repeat(5000), lang: 'x;drop', subject: 'Bio<script>' })!;
+    expect(r.text.length).toBeLessThanOrEqual(4000); expect(r.lang).toBe('de'); expect(r.subject).toBe('Bioscript');
+  });
+  it('falls back to the next free model and never calls two at once', async () => {
+    const calls: string[] = [];
+    const env = { AI: { run: vi.fn(async (model: string) => { calls.push(model); if (calls.length === 1) throw new Error('quota'); return { response: 'FRAGE: Wer?\nANTWORT: Bismarck.' }; }) } };
+    expect(await worker.solve(env, { text: 'Wer wurde 1871 Kanzler?', lang: 'de' })).toEqual({ question: 'Wer?', answer: 'Bismarck.', found: true });
+    expect(calls).toEqual(['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fp8-fast']);
+  });
+  it('answers 503 when every free quota is used up, 403 without the app key', async () => {
+    const env = { APP_KEY: 'k', AI: { run: async () => { throw new Error('quota'); } } };
+    const req = (key: string) => new Request('https://x/solve', { method: 'POST', headers: { 'x-handwritten-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Was ist Photosynthese genau?' }) });
+    expect((await worker.default.fetch(req('falsch'), env)).status).toBe(403);
+    expect((await worker.default.fetch(req('k'), env)).status).toBe(503);
+  });
+});

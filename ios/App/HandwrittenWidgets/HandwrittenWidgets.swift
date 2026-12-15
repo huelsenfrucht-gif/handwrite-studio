@@ -13,7 +13,7 @@ struct HandwrittenWidgets: WidgetBundle {
         RecordWidget()
         MarkWidget()
         NewNoteWidget()
-        if #available(iOS 18.0, *) { TeacherControl(); PauseControl(); MarkControl(); NewNoteControl() }
+        if #available(iOS 18.0, *) { TeacherControl(); PauseControl(); MarkControl(); SolveControl(); NewNoteControl() }
     }
 }
 
@@ -319,6 +319,21 @@ struct MarkControl: ControlWidget {
         }
         .displayName("Stelle markieren")
         .description("Markiert die aktuelle Stelle der laufenden Aufnahme als wichtig.")
+    }
+}
+
+/// „Lösen“: answers the last question of the recording as a notification, in any app.
+@available(iOS 18.0, *)
+struct SolveControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "SolveControl") {
+            ControlWidgetButton(action: SolveIntent()) {
+                Label("Lösen", systemImage: "lightbulb.fill")
+            }
+            .tint(.orange)
+        }
+        .displayName("Lösen")
+        .description("Findet die letzte Frage der laufenden Aufnahme und zeigt die Antwort oben als Mitteilung.")
     }
 }
 

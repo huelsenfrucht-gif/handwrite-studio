@@ -380,19 +380,25 @@ final class AnalyzerTranscriber: Transcriber {
     var onFinal: ((Passage) -> Void)?
     var onVolatile: ((String) -> Void)?
     private let transcriber: SpeechTranscriber
+    /// A second, quicker recogniser only for the live text: it answers within about a second, while the careful
+    /// one above (which makes the saved transcript) waits for more context. Its results are never saved.
+    private let fast: SpeechTranscriber
     private let analyzer: SpeechAnalyzer
     private let input: AsyncStream<AnalyzerInput>.Continuation
     private let format: AVAudioFormat
     private var converter: AVAudioConverter?
     private var results: Task<Void, Never>?
+    private var fastResults: Task<Void, Never>?
     /// Unfinished text by audio range. The recogniser sends it piece by piece (one range after another) and
     /// finalises each piece later; showing only the newest piece made the live text look as if it were deleted.
     private var pieces: [(start: Double, end: Double, text: String)] = []
     private let piecesLock = NSLock()
+    private var finalizedUntil = 0.0
 
     private func updatePieces(start: Double, end: Double, text: String?, final: Bool) -> String {
         piecesLock.lock(); defer { piecesLock.unlock() }
-        if final { pieces.removeAll { $0.start < end - 0.05 } }
+        if final { pieces.removeAll { $0.start < end - 0.05 }; finalizedUntil = max(finalizedUntil, end) }
+        else if end <= finalizedUntil + 0.05 { /* the careful text for this part is already there */ }
         else {
             // A newer guess for a range replaces what was there from that point on.
             pieces.removeAll { $0.end > start + 0.05 }
@@ -404,19 +410,20 @@ final class AnalyzerTranscriber: Transcriber {
     init(locale: Locale, terms: [String] = [], progress: ((Double) -> Void)? = nil) async throws {
         guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw LectureError.unavailable("Diese Sprache wird auf diesem iPad nicht unterstützt.") }
         transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange, .transcriptionConfidence])
+        fast = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [.audioTimeRange])
         // The language model is downloaded once by the system and then works offline.
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber, fast]) {
             let poll = Task { while !Task.isCancelled { progress?(request.progress.fractionCompleted); try? await Task.sleep(nanoseconds: 300_000_000) } }
             defer { poll.cancel() }
             try await request.downloadAndInstall()
         }
-        analyzer = SpeechAnalyzer(modules: [transcriber])
+        analyzer = SpeechAnalyzer(modules: [transcriber, fast])
         if !terms.isEmpty {
             let context = AnalysisContext()
             context.contextualStrings[.general] = terms
             try? await analyzer.setContext(context)
         }
-        guard let best = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw LectureError.unavailable("Kein passendes Audioformat.") }
+        guard let best = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber, fast]) else { throw LectureError.unavailable("Kein passendes Audioformat.") }
         format = best
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         input = continuation
@@ -438,9 +445,20 @@ final class AnalyzerTranscriber: Transcriber {
                         let confidence = words.isEmpty ? 0.5 : words.reduce(0.0) { $0 + $1.confidence } / Double(words.count)
                         if !text.isEmpty { self?.onFinal?(Passage(start: result.range.start.seconds, end: result.range.end.seconds, text: text, confidence: confidence, words: words)) }
                         if let rest = self?.updatePieces(start: result.range.start.seconds, end: result.range.end.seconds, text: nil, final: true) { self?.onVolatile?(rest) }
-                    } else if let all = self?.updatePieces(start: result.range.start.seconds, end: result.range.end.seconds, text: text, final: false) { self?.onVolatile?(all) }
+                    }
+                    // Unfinished guesses come from the quick recogniser below.
                 }
             } catch { log("Spracherkennung: Fehler \(error.localizedDescription)") }
+        }
+        let fast = self.fast
+        fastResults = Task { [weak self] in
+            do {
+                for try await result in fast.results {
+                    let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                    // Shown until the careful recogniser has finished that part (then it is removed above).
+                    if let all = self?.updatePieces(start: result.range.start.seconds, end: result.range.end.seconds, text: text, final: false) { self?.onVolatile?(all) }
+                }
+            } catch { log("Schnelle Erkennung: Fehler \(error.localizedDescription)") }
         }
     }
 
@@ -467,6 +485,7 @@ final class AnalyzerTranscriber: Transcriber {
         input.finish()
         try? await analyzer.finalizeAndFinishThroughEndOfInput()
         _ = await results?.value
+        fastResults?.cancel()
     }
 }
 
@@ -806,6 +825,18 @@ final class LectureSession {
 
     /// idle | recording | paused | stopped
     var status: String { queue.sync { state } }
+
+    /// „Lösen“ from Control Center: only the text of roughly the last `seconds` (like recentText in src/solve.ts).
+    func recentText(seconds: Double = 90) -> (text: String, subject: String)? {
+        queue.sync {
+            guard state == "recording" || state == "paused" else { return nil }
+            let from = max(0, recorded - seconds)
+            var parts = passages.filter { $0.end >= from }.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let v = volatile.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !v.isEmpty { parts.append(v) }
+            return (String(parts.joined(separator: " ").suffix(3000)), subject == "general" ? "" : subject)
+        }
+    }
 
     func resume() throws {
         guard queue.sync(execute: { state }) == "paused" else { return }

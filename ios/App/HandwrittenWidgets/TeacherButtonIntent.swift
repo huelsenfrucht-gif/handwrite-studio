@@ -99,3 +99,18 @@ struct NewNoteIntent: AppIntent {
         .result(opensIntent: OpenURLIntent(URL(string: "handwritestudio://neu")!))
     }
 }
+
+/// „Lösen“ from Control Center: finds the last question of the running recording and shows the answer as a
+/// notification from the top, in whatever app you are in. Runs in the app's process (SolveNative).
+struct SolveIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Lösen"
+    static var description = IntentDescription("Findet die letzte Frage der laufenden Aufnahme und zeigt die Antwort oben als Mitteilung.")
+    static var isDiscoverable = false
+    init() {}
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET_EXTENSION
+        await SolveNative.run()
+        #endif
+        return .result()
+    }
+}

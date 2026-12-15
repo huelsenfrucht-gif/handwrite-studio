@@ -16,7 +16,8 @@ import { setCoinsEnabled } from './coins';
  * starting a transcription, creating a handwriting and saving/loading a backup.
  * Every ad starts muted (the app is used in class).
  * Exports themselves are free of ads.
- * Ad length is decided by Google; showing several ads in a row is not allowed.
+ * Ad length is decided by Google; never several full-screen ads in a row. Only the coin shop plays rewarded
+ * ads one after another, because the user chose a pack of several (coins.ts COIN_PACKS).
  */
 export const ADMOB = {
   interstitialId: 'ca-app-pub-4627275022118882/4303920438',

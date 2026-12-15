@@ -32,12 +32,17 @@ const save = (n: number, s: CoinStats) => { try { localStorage.setItem(KEY, Stri
 export const coinCount = read;
 export const coinStats = readStats;
 
-/** One coin for one ad watched by choice; returns the new balance. */
-export const addCoin = (): number => {
-  const n = Math.min(LIMIT, read() + 1), s = readStats();
-  save(n, { ...s, total: s.total + 1 });
+/** Coins for ads watched by choice (one per ad, a bundle adds its bonus at the end); returns the new balance. */
+export const addCoin = (amount = 1): number => {
+  const add = Math.max(0, Math.floor(amount));
+  const n = Math.min(LIMIT, read() + add), s = readStats();
+  save(n, { ...s, total: s.total + add });
   return n;
 };
+
+/** The coin shop: watch several ads in a row and get more coins (a coin is always worth the same: one ad less). */
+export type CoinPack = { ads: number; coins: number };
+export const COIN_PACKS: CoinPack[] = [{ ads: 1, coins: 1 }, { ads: 3, coins: 5 }, { ads: 6, coins: 10 }];
 
 /** Uses one coin if there is one; returns the coins left, or null when there was none. */
 export const spendCoin = (): number | null => {
@@ -60,6 +65,9 @@ const subscribe = (l: () => void) => {
   window.addEventListener('storage', storage);
   return () => { listeners.delete(l); window.removeEventListener('storage', storage); };
 };
+/** Calls back whenever the coins change (used to keep the Control Center „Lösen“ up to date). */
+export const onCoinsChange = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
 /** The current coins, what was collected and saved so far, and whether the coin feature is shown at all. */
 export function useCoins() {
   const count = useSyncExternalStore(subscribe, read, () => 0);

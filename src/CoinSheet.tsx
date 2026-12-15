@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Coins, Loader2, Play, ShieldCheck, Sparkles, X } from 'lucide-react';
-import { addCoin, openCoins, useCoins } from './coins';
+import { addCoin, COIN_PACKS, openCoins, useCoins } from './coins';
 import { showRewardedAd } from './nativeAds';
 import { Mascot } from './Mascot';
 import { t } from './i18n';
@@ -43,20 +43,45 @@ export function CoinHost() {
   return open ? <CoinSheet onClose={() => setOpen(false)} /> : null;
 }
 
-/** Top up the account: watch an ad by choice, get one coin. One coin later replaces one ad. */
+/** Top up the account in the coin shop: pick a pack, the ads run one after another, every ad adds a coin at once
+ *  and a finished pack adds its bonus. Closing an ad early stops the pack: coins earned so far stay. */
 export function CoinSheet({ onClose }: { onClose: () => void }) {
   const { count, stats } = useCoins();
-  const [busy, setBusy] = useState(false), [note, setNote] = useState(''), [win, setWin] = useState(0);
+  const [pack, setPack] = useState(1), [busy, setBusy] = useState(false), [note, setNote] = useState(''), [win, setWin] = useState(0), [gain, setGain] = useState(1);
+  const [run, setRun] = useState<{ done: number; ads: number } | null>(null);
+  const stop = useRef(false);
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); });
+  const chosen = COIN_PACKS[pack];
   const watch = async () => {
     if (busy) return;
-    setBusy(true); setNote('');
+    const { ads, coins } = chosen;
+    setBusy(true); setNote(''); stop.current = false;
+    let done = 0;
     try {
-      const result = await showRewardedAd();
-      if (result === 'reward') { const n = addCoin(); setWin(Date.now()); setNote(t('+1 Münze. Du hast jetzt {n}.', { n })); }
-      else if (result === 'closed') setNote(t('Die Werbung wurde zu früh geschlossen, deshalb gibt es keine Münze.'));
-      else setNote(t('Gerade gibt es keine Werbung. Versuch es gleich noch einmal.'));
-    } finally { setBusy(false); }
+      while (done < ads) {
+        setRun({ done, ads });
+        const result = await showRewardedAd();
+        if (result !== 'reward') {
+          if (result === 'closed') setNote(done ? t('Werbung zu früh geschlossen. Du behältst {n} Münzen, der Bonus fällt weg.', { n: done }) : t('Die Werbung wurde zu früh geschlossen, deshalb gibt es keine Münze.'));
+          else setNote(done ? t('Gerade gibt es keine weitere Werbung. Du behältst {n} Münzen.', { n: done }) : t('Gerade gibt es keine Werbung. Versuch es gleich noch einmal.'));
+          return;
+        }
+        done++;
+        const n = addCoin(1); setGain(1); setWin(Date.now());
+        if (done === ads) {
+          const bonus = coins - ads, total = bonus > 0 ? addCoin(bonus) : n;
+          // The last ad shows its own coin plus the bonus, so the numbers add up to the pack (e.g. +1, +1, +3 = 5).
+          if (bonus > 0) setGain(1 + bonus);
+          setNote(ads === 1 ? t('+1 Münze. Du hast jetzt {n}.', { n: total }) : t('Paket geschafft: {a} Münzen für die Werbungen + {b} Bonus = {c}. Du hast jetzt {n}.', { a: ads, b: bonus, c: coins, n: total }));
+          return;
+        }
+        // The next ad starts right after the X (an ad must never be closed by the app itself: AdMob rules);
+        // „Aufhören“ keeps the coins earned so far.
+        setRun({ done, ads });
+        await new Promise(r => setTimeout(r, 250));
+        if (stop.current) { setNote(t('Angehalten. Du behältst {n} Münzen, der Bonus fällt weg.', { n: done })); return; }
+      }
+    } finally { setBusy(false); setRun(null); }
   };
   return <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
     <section className="modal coin-sheet" role="dialog" aria-modal="true" aria-labelledby="coin-title">
@@ -65,17 +90,30 @@ export function CoinSheet({ onClose }: { onClose: () => void }) {
         <Mascot key={win} mood={win ? 'cheer' : busy ? 'think' : 'happy'} size={92} className={win ? 'jump' : ''} />
         <span className="coin-eyebrow">{t('Dein Münzkonto')}</span>
         <h2 id="coin-title"><CoinIcon size={44} /><span key={win} className={`coin-count ${win ? 'bump' : ''}`}>{count}</span></h2>
-        {win > 0 && <span key={`f${win}`} className="coin-fly" aria-hidden="true">+1</span>}
+        {win > 0 && <span key={`f${win}`} className="coin-fly" aria-hidden="true">+{gain}</span>}
         <div className="coin-stats">
           <span><Coins size={15} />{t('{n} gesammelt', { n: stats.total })}</span>
           <span><ShieldCheck size={15} />{stats.spent === 1 ? t('1 Werbung gespart') : t('{n} Werbungen gespart', { n: stats.spent })}</span>
         </div>
       </div>
       <div className="coin-body">
-        <button className="button primary coin-watch" onClick={watch} disabled={busy}>
-          {busy ? <><Loader2 size={18} className="spin" />{t('Werbung wird geladen …')}</> : <><Play size={18} />{t('Werbung ansehen')}<em>+1</em></>}
-        </button>
-        <p className="coin-note" aria-live="polite">{note || t('Die Werbung startet ohne Ton. Du kannst so viele Münzen sammeln, wie du möchtest.')}</p>
+        <div className="coin-packs" role="radiogroup" aria-label={t('Münzpaket wählen')}>
+          {COIN_PACKS.map((p, i) => <button key={p.ads} role="radio" aria-checked={pack === i} className={`coin-pack ${pack === i ? 'on' : ''}`} disabled={busy} onClick={() => setPack(i)}>
+            {p.coins > p.ads && <em className="coin-pack-bonus">{t('+{n} gratis', { n: p.coins - p.ads })}</em>}
+            <span className="coin-pack-coins"><CoinIcon size={22} /><strong>{p.coins}</strong></span>
+            <span className="coin-pack-ads">{p.ads === 1 ? t('1 Werbung') : t('{n} Werbungen', { n: p.ads })}</span>
+          </button>)}
+        </div>
+        {run && run.ads > 1
+          ? <div className="coin-run" aria-live="polite">
+              <div className="coin-run-dots">{Array.from({ length: run.ads }, (_, i) => <i key={i} className={i < run.done ? 'done' : i === run.done ? 'now' : ''} />)}</div>
+              <span>{t('Werbung {i} von {n}', { i: Math.min(run.done + 1, run.ads), n: run.ads })}</span>
+              {run.done > 0 && <button className="text-button" onClick={() => { stop.current = true; }}>{t('Aufhören')}</button>}
+            </div>
+          : <button className="button primary coin-watch" onClick={watch} disabled={busy}>
+              {busy ? <><Loader2 size={18} className="spin" />{t('Werbung wird geladen …')}</> : <><Play size={18} />{chosen.ads === 1 ? t('Werbung ansehen') : t('{n} Werbungen ansehen', { n: chosen.ads })}<em>+{chosen.coins}</em></>}
+            </button>}
+        <p className="coin-note" aria-live="polite">{note || (chosen.ads > 1 ? t('Die Werbungen laufen nacheinander, ohne Ton. Jede bringt sofort 1 Münze, der Bonus kommt am Ende.') : t('Die Werbung startet ohne Ton. Du kannst so viele Münzen sammeln, wie du möchtest.'))}</p>
         <ol className="coin-steps">
           <li><span><Play size={18} /></span>{t('Werbung freiwillig ansehen')}</li>
           <li><span><CoinIcon size={20} /></span>{t('Münze kommt auf dein Konto')}</li>

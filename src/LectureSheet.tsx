@@ -3,7 +3,7 @@ import NumberFlow from '@number-flow/react';
 import { Mascot } from './Mascot';
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { mathText } from './mathText';
-import { AlertTriangle, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Mic, Pause, PenLine, Play, RotateCw, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { AlertTriangle, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Lightbulb, Mic, Pause, PenLine, Play, RotateCw, Sparkles, Star, Trash2, X } from 'lucide-react';
 import { download, safeName } from './export';
 import { adsAvailable } from './nativeAds';
 import { adBreak } from './AdChoice';
@@ -12,6 +12,8 @@ import { SUBJECTS, subjectTerms } from './subjects';
 import { getLang, locale as uiLocale, t } from './i18n';
 import { ask } from './ask';
 import { forDevice } from './device';
+import { SolvePanel } from './SolvePanel';
+import { solveAvailable } from './solve';
 
 type Props = { onClose: () => void; onDocument: (title: string, text: string) => void; notify?: (s: string) => void;
   /** A transcript was made or changed: it is kept in the library („Dokumente“). */
@@ -57,6 +59,8 @@ function startLive() {
   void LectureRecorder.addListener('change', setLiveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') read(); });
 }
+// Browser preview only: lets the dev tools fake a running recording (e.g. to try „Lösen“ with ?solve).
+if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __hsLive?: typeof setLiveNow }).__hsLive = setLiveNow;
 const subscribeLive = (fn: () => void) => { startLive(); liveSubs.add(fn); return () => { liveSubs.delete(fn); }; };
 export function useLiveLecture() {
   const live = useSyncExternalStore(subscribeLive, () => liveNow);
@@ -529,6 +533,7 @@ export function LiveBanner({ live, onOpen }: { live: Lecture; onOpen: () => void
   // Copies everything said so far, e.g. to paste it into a notes app during the lesson.
   const copy = async () => { const text = plainText(live); if (!text) { tap(); say(t('Noch kein Text zum Kopieren.')); return; } if (await copyText(text)) { tap(); say(t('Text bis jetzt kopiert.')); } };
   const act = (fn: () => Promise<unknown>) => { void fn().catch(() => undefined); };
+  const [solving, setSolving] = useState(false), [solveAsk, setSolveAsk] = useState(0);
   return <div className={`tr-banner ${paused ? 'paused' : ''}`}>
     <button className="tr-banner-main" onClick={onOpen} aria-label={t('Transkripte öffnen')}>
       <span className="tr-banner-dot"><span className="tr-rec-dot" /></span>
@@ -538,9 +543,11 @@ export function LiveBanner({ live, onOpen }: { live: Lecture; onOpen: () => void
       </span>
       <span className="tr-banner-wave" aria-hidden="true">{levels.map((v, i) => <i key={i} style={{ height: `${Math.round(4 + v * 24)}px` }} />)}</span>
     </button>
+    {solveAvailable() && <button className={`tr-solve ${solving ? 'on' : ''}`} aria-label={t('Letzte Frage lösen')} aria-expanded={solving} onClick={() => { tap(); if (solving) setSolveAsk(n => n + 1); else setSolving(true); }}><Lightbulb size={17} /><span>{t('Lösen')}</span></button>}
     <button className="tr-round small" aria-label={t('Stelle als wichtig markieren')} disabled={paused} onClick={() => act(async () => { await LectureRecorder.mark(); say(t('Stelle als wichtig markiert')); })}><Star size={18} /></button>
     <button className="tr-round small" aria-label={t('Text bis jetzt kopieren')} title={t('Text bis jetzt kopieren')} onClick={() => void copy()}><Copy size={17} /></button>
     <button className="tr-round small" aria-label={paused ? t('Fortsetzen') : t('Pausieren')} onClick={() => act(() => paused ? LectureRecorder.resume() : LectureRecorder.pause())}>{paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} fill="currentColor" />}</button>
     <button className="tr-stop small" aria-label={t('Aufnahme beenden')} title={t('Beenden')} onClick={() => { requestStop(); onOpen(); }}><span /></button>
+    {solving && <SolvePanel live={live} subject={subjectLabel(live.subject)} ask={solveAsk} onClose={() => setSolving(false)} />}
   </div>;
 }
