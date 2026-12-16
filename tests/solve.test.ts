@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mem = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } };
 const { addCoin, coinCount, COIN_PACKS } = await import('../src/coins');
-const { chargeSolve, nextCost, recentText, SOLVE } = await import('../src/solve');
+const { chargeSolve, nextCost, recentText, rememberSolve, solveHistory, SOLVE } = await import('../src/solve');
 const worker = await import('../server/solve/src/index');
 
 describe('coin shop', () => {
@@ -19,14 +19,14 @@ describe('coin shop', () => {
 
 describe('Lösen: costs', () => {
   beforeEach(() => mem.clear());
-  it('three free a day, then one coin per answer', () => {
-    for (let i = 0; i < SOLVE.freePerDay; i++) { expect(nextCost()).toBe('free'); chargeSolve('free'); }
+  it('two free a day, then one coin for every two answers (paid with the first)', () => {
+    expect(SOLVE.freePerDay).toBe(2); expect(SOLVE.solvesPerCoin).toBe(2);
+    for (let i = 0; i < 2; i++) { expect(nextCost()).toBe('free'); chargeSolve('free'); }
     expect(nextCost()).toBe('none');
-    addCoin(2);
-    expect(nextCost()).toBe('coin'); chargeSolve('coin');
-    expect(coinCount()).toBe(1);
+    addCoin(1);
     expect(nextCost()).toBe('coin'); chargeSolve('coin');
     expect(coinCount()).toBe(0);
+    expect(nextCost()).toBe('paid'); chargeSolve('paid');
     expect(nextCost()).toBe('none');
   });
   it('starts fresh the next day but keeps a half-used coin', () => {
@@ -34,6 +34,21 @@ describe('Lösen: costs', () => {
     expect(nextCost()).toBe('free');
     for (let i = 0; i < 3; i++) chargeSolve('free');
     expect(nextCost(0)).toBe('paid');
+  });
+});
+
+describe('Lösen: history', () => {
+  beforeEach(() => mem.clear());
+  it('keeps every answer in order, at most 30, and skips broken entries', () => {
+    expect(solveHistory()).toEqual([]);
+    rememberSolve([{ question: 'Was ist 2+2?', answer: '4' }]);
+    rememberSolve([{ question: 'Hauptstadt von Frankreich?', answer: 'Paris' }]);
+    expect(solveHistory().map(e => e.items[0].answer)).toEqual(['4', 'Paris']);
+    for (let i = 0; i < 40; i++) rememberSolve([{ question: `F${i}`, answer: `A${i}` }]);
+    const list = solveHistory();
+    expect(list).toHaveLength(30); expect(list.at(-1)!.items[0].answer).toBe('A39');
+    mem.set('hs-solve-history', '[{"at":"x"},null,{"at":"y","items":[{"question":"q","answer":"a"}]}]');
+    expect(solveHistory()).toHaveLength(1);
   });
 });
 

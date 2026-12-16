@@ -166,7 +166,7 @@ export function LectureSheet({ onClose, onDocument, notify, onTranscript, onTran
   const exportText = (l: Lecture, text: string) => run(t('Wird exportiert …'), async () => { await persistTopic(l).catch(() => undefined); await download(text, `${safeName(lectureDocumentTitle(l))}.txt`, 'text/plain'); });
   // Leaving the end screen keeps the text; the recording is no longer needed and is deleted right away.
   const dropAudio = async (l: Lecture) => { if (l.id && l.hasAudio !== false) await LectureRecorder.remove({ id: l.id, audioOnly: true }).catch(() => undefined); };
-  const keep = () => { void run(t('Wird gespeichert …'), async () => { if (review) { await persistTopic(review).catch(() => undefined); await dropAudio(review); } const fresh = !open; onClose(); if (fresh) notify?.(t('Transkript gespeichert. Du findest es unter „Dokumente“.')); }); };
+  const keep = () => { void run(t('Wird gespeichert …'), async () => { if (review) { await persistTopic(review).catch(() => undefined); await dropAudio(review); } const fresh = !open; onClose(); if (fresh) notify?.(t('Transkript gespeichert. Du findest es unter „Transkripte“.')); }); };
   const analyze = async (l: Lecture) => {
     if (!l.id) throw new Error(t('Das Transkript wurde nicht gefunden.'));
     await persistTopic(l); firm();
@@ -285,7 +285,7 @@ export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; na
     <header className="tr-top">
       <button className="tr-round ghost" onClick={p.onBack} aria-label={t('Zurück')}><ChevronLeft size={24} /></button>
       {/* Empty recordings (no text, no topic) are not put into „Dokumente“. */}
-      {(l.passages.length > 0 || !!topic.trim()) && <span className="tr-saved-note"><Check size={15} /><span className="tr-long">{t('Gespeichert in „Dokumente“')}</span><span className="tr-short">{t('Gespeichert')}</span></span>}
+      {(l.passages.length > 0 || !!topic.trim()) && <span className="tr-saved-note"><Check size={15} /><span className="tr-long">{t('Gespeichert in „Transkripte“')}</span><span className="tr-short">{t('Gespeichert')}</span></span>}
       <span className="tr-gap" />
       <button className="tr-pillbtn" onClick={() => void copy()} disabled={empty && !showingAi} aria-label={copied ? t('Kopiert') : t('Kopieren')}>{copied ? <Check size={16} /> : <Copy size={16} />}<span className="tr-label">{copied ? t('Kopiert') : t('Kopieren')}</span></button>
       <button className="tr-pillbtn danger" onClick={p.onDiscard} disabled={!!p.busy} aria-label={t('Löschen')}><Trash2 size={16} /><span className="tr-label">{t('Löschen')}</span></button>
@@ -316,7 +316,7 @@ export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; na
         <section className="tr-card tr-topic-card">
           <label htmlFor="tr-topic">{t('Thema')}</label>
           <input id="tr-topic" type="text" maxLength={120} value={l.topic || ''} onChange={e => p.onTopicChange(e.target.value)} placeholder={t('z. B. Die Französische Revolution')} />
-          <small>{t('Das Thema ist der Name in „Dokumente“ und wird für die KI-Analyse gebraucht.')}</small>
+          <small>{t('Das Thema ist der Name in „Transkripte“ und wird für die KI-Analyse gebraucht.')}</small>
         </section>
         {p.native && p.onContinue && <button className="tr-card tr-continue" onClick={p.onContinue} disabled={!!p.busy}><span className="tr-continue-icon"><Mic size={18} /></span><span><strong>{t('Aufnahme fortsetzen')}</strong><small>{t('Weiter aufnehmen, der neue Text kommt unten dazu.')}</small></span></button>}
         <details className="tr-more">

@@ -1,19 +1,20 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { LiveBanner, useLiveLecture, useLiveRunning } from './LectureSheet';
-import { AudioLines, Camera, Check, ChevronRight, Mic, Sparkles, MoreHorizontal, FolderClosed, CircleHelp, CheckCheck, CornerLeftUp, Copy, FilePlus2, Files, FolderInput, FolderPlus, LayoutGrid, List, ListFilter, Palette, Pencil, PenLine, Search, Settings, Star, Trash2, X } from 'lucide-react';
+import { AudioLines, Check, ChevronRight, Mic, Sparkles, MoreHorizontal, FolderClosed, CheckCheck, CornerLeftUp, Copy, Files, FolderInput, FolderPlus, LayoutGrid, List, ListFilter, Palette, Pencil, Plus, Settings, Star, Trash2 } from 'lucide-react';
 import { FOLDER_COLORS, newNote, pathData, uid, type Folder, type Library, type Note, type Profile, type Template } from './model';
 import { firstPageLayout, resolvedDrawingInk } from './engine';
 import { locale, t } from './i18n';
 import { ask } from './ask';
 import { LectureRecorder, lectureSupported, paragraphs } from './lecture';
 import { isAndroid } from './device';
-import { CoinButton, CoinWallet } from './CoinSheet';
+import { CoinIcon } from './CoinSheet';
+import { openCoins, useCoins } from './coins';
 
 /** Deleting a transcript in the library deletes it on the device too. */
 const forgetTranscripts = (notes: Note[]) => { if (!lectureSupported()) return; for (const n of notes) if (n.lecture) void LectureRecorder.remove({ id: n.lecture.id }).catch(() => undefined); };
 
-export type LibraryView = 'documents' | 'favorites' | 'profiles';
-type Filter = 'all' | 'notes' | 'folders';
+export type LibraryView = 'documents' | 'favorites' | 'profiles' | 'transcripts';
+type Filter = 'all' | 'notes' | 'folders' | 'favorites';
 type Sort = 'updated' | 'name';
 type Item = { kind: 'folder'; folder: Folder; updated: string; name: string } | { kind: 'note'; note: Note; updated: string; name: string };
 
@@ -50,14 +51,17 @@ export function LibraryShell(props: {
       ...folders.map(f => ({ kind: 'folder' as const, folder: f, updated: f.updated, name: f.name })),
       ...library.notes.map(n => ({ kind: 'note' as const, note: n, updated: n.updated, name: n.title || t('Unbenannt') })),
     ];
+    // Transcripts have their own place (tab „Transkripte“), documents and folders share one grid.
+    if (view === 'transcripts') list = list.filter(i => i.kind === 'note' && i.note.lecture);
+    else list = list.filter(i => i.kind === 'folder' || !i.note.lecture);
     if (q) list = list.filter(i => i.name.toLocaleLowerCase('de-DE').includes(q) || (i.kind === 'note' && i.note.text.toLocaleLowerCase('de-DE').includes(q)));
-    else if (view === 'favorites') list = list.filter(i => i.kind === 'folder' ? i.folder.favorite : i.note.favorite);
-    else list = list.filter(i => i.kind === 'folder' ? (i.folder.parentId || undefined) === folderId : (i.note.folderId || undefined) === folderId);
-    if (filter === 'notes') list = list.filter(i => i.kind === 'note');
-    if (filter === 'folders') list = list.filter(i => i.kind === 'folder');
+    else if (view === 'favorites' || (view === 'documents' && filter === 'favorites')) list = list.filter(i => i.kind === 'folder' ? i.folder.favorite : i.note.favorite);
+    else if (view !== 'transcripts') list = list.filter(i => i.kind === 'folder' ? (i.folder.parentId || undefined) === folderId : (i.note.folderId || undefined) === folderId);
+    if (view === 'documents' && filter === 'notes') list = list.filter(i => i.kind === 'note');
+    if (view === 'documents' && filter === 'folders') list = list.filter(i => i.kind === 'folder');
     const by = sort === 'name' ? (a: Item, b: Item) => a.name.localeCompare(b.name, 'de') : (a: Item, b: Item) => b.updated.localeCompare(a.updated);
-    // Documents first, then folders.
-    return [...list.filter(i => i.kind === 'note').sort(by), ...list.filter(i => i.kind === 'folder').sort(by)];
+    // Folders first (like in Files), then documents – all in one grid.
+    return [...list.filter(i => i.kind === 'folder').sort(by), ...list.filter(i => i.kind === 'note').sort(by)];
   }, [folders, library.notes, query, view, folderId, filter, sort]);
 
   const now = () => new Date().toISOString();
@@ -132,9 +136,9 @@ export function LibraryShell(props: {
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
     document.addEventListener('touchmove', blockScroll, { passive: false });
   };
-  const filterLabel = { all: t('Alle'), notes: t('Dokumente'), folders: t('Ordner') }[filter];
+  const filterLabel = { all: t('Alle'), notes: t('Dokumente'), folders: t('Ordner'), favorites: t('Favoriten') }[filter];
   const home = view === 'documents' && !folderId && !query;
-  const title = searching && query ? t('Suche') : view === 'favorites' ? t('Favoriten') : view === 'profiles' ? t('Meine Handschriften') : current?.name || t('Dokumente');
+  const title = searching && query ? t('Suche') : view === 'favorites' ? t('Favoriten') : view === 'profiles' ? t('Meine Handschrift') : view === 'transcripts' ? t('Transkripte') : current?.name || t('Dokumente');
 
   const card = (item: Item) => {
     const id = item.kind === 'folder' ? item.folder.id : item.note.id, fav = item.kind === 'folder' ? item.folder.favorite : item.note.favorite;
@@ -145,7 +149,7 @@ export function LibraryShell(props: {
     const isPicked = selecting && picked.has(id);
     return <article key={id} className={`gn-item gn-${item.kind} ${dropping ? 'drop-over' : ''} ${dragged ? 'dragging' : ''} ${isPicked ? 'picked' : ''}`} data-drop={item.kind === 'folder' ? item.folder.id : undefined} style={item.kind === 'folder' ? { ['--fc' as string]: item.folder.color } : undefined}>
       <div className="gn-cover-wrap">
-        <button className="gn-cover" onPointerDown={e => { if (!selecting) press(e, item); }} onContextMenu={e => e.preventDefault()} onClick={() => { if (suppressClick.current) return; if (selecting) togglePick(id); else open(); }} aria-label={selecting ? (isPicked ? t('{name} abwählen', { name: item.name }) : t('{name} auswählen', { name: item.name })) : t('{name} öffnen', { name: item.name })} aria-pressed={selecting ? isPicked : undefined}>{item.kind === 'folder' ? <FolderIcon color={item.folder.color} /> : <NoteCover note={item.note} profiles={library.profiles} templates={library.templates} />}</button>
+        <button className="gn-cover" onPointerDown={e => { if (!selecting) press(e, item); }} onContextMenu={e => e.preventDefault()} onClick={() => { if (suppressClick.current) return; if (selecting) togglePick(id); else open(); }} aria-label={selecting ? (isPicked ? t('{name} abwählen', { name: item.name }) : t('{name} auswählen', { name: item.name })) : t('{name} öffnen', { name: item.name })} aria-pressed={selecting ? isPicked : undefined}>{item.kind === 'folder' ? <span className="gn-folder-cover"><FolderIcon color={item.folder.color} /></span> : <NoteCover note={item.note} profiles={library.profiles} templates={library.templates} />}</button>
         {selecting && <span className={`gn-check ${isPicked ? 'on' : ''}`} aria-hidden="true">{isPicked && <Check size={15} strokeWidth={3} />}</span>}{!selecting && <button className={`gn-star ${fav ? 'on' : ''}`} aria-pressed={!!fav} aria-label={fav ? t('Aus Favoriten entfernen') : t('Zu Favoriten hinzufügen')} onClick={() => toggleFavorite(item)}><Star size={18} /></button>}
       </div>
       <div className="gn-caption">
@@ -156,46 +160,20 @@ export function LibraryShell(props: {
           <button role="menuitem" onClick={() => { setMenu(null); toggleFavorite(item); }}><Star size={16} />{fav ? t('Aus Favoriten entfernen') : t('Zu Favoriten')}</button>
           {item.kind === 'note' && !item.note.lecture && <button role="menuitem" onClick={() => duplicate(item.note)}><Copy size={16} />{t('Duplizieren')}</button>}
           {item.kind === 'folder' && <div className="gn-colors" role="group" aria-label={t('Ordnerfarbe')}><Palette size={16} />{FOLDER_COLORS.map(c => <button key={c} style={{ background: c }} aria-label={`Farbe ${c}`} className={item.folder.color === c ? 'on' : ''} onClick={() => editFolder(item.folder.id, f => ({ ...f, color: c }))}>{item.folder.color === c && <Check size={11} />}</button>)}</div>}
-          {targets.length > 0 && <details className="gn-move"><summary><FolderInput size={16} />{t('Verschieben nach …')}<ChevronRight size={14} /></summary>{targets.map(t => <button key={t.id || 'root'} role="menuitem" onClick={() => moveItem(item, t.id)}>{t.name}</button>)}</details>}
+          {targets.length > 0 && view !== 'transcripts' && <details className="gn-move"><summary><FolderInput size={16} />{t('Verschieben nach …')}<ChevronRight size={14} /></summary>{targets.map(t => <button key={t.id || 'root'} role="menuitem" onClick={() => moveItem(item, t.id)}>{t.name}</button>)}</details>}
           <button role="menuitem" className="danger" onClick={() => remove(item)}><Trash2 size={16} />{t('Löschen')}</button>
         </Menu>}
       </div>
     </article>;
   };
 
-  return <div className={`gn-shell ${collapsed ? 'collapsed' : ''}`}>
-    <aside className="gn-sidebar" aria-label={t('Bibliothek')}>
-      <div className="gn-brand"><PenLine size={28} strokeWidth={1.6} /><span>Handwritten</span>
-        <button className="gn-collapse" aria-label={t('Seitenleiste ausblenden')} onClick={() => setCollapsed(true)}><SidebarIcon /></button></div>
-      <nav onClick={() => { if (narrow()) setCollapsed(true); }}>
-        <button data-drop="root" className={`${view === 'documents' && !searching && !folderId ? 'active' : ''} ${drag?.over === 'root' ? 'drop-over' : ''}`} onClick={() => { props.setView('documents'); openFolder(undefined); }}><Files size={20} strokeWidth={1.7} />{t('Alle Dokumente')}<span className="gn-count">{library.notes.length}</span></button>
-        <button className={view === 'favorites' ? 'active' : ''} onClick={() => { props.setView('favorites'); setQuery(''); setSearching(false); }}><Star size={20} strokeWidth={1.7} />{t('Favoriten')}</button>
-        <button data-tour="profiles" className={view === 'profiles' ? 'active' : ''} onClick={() => props.setView('profiles')}><span className="gn-hand">Aa</span>{t('Meine Handschrift')}</button>
-        {!isAndroid() && <button data-tour="lecture" onClick={() => props.lecture()}><Mic size={20} strokeWidth={1.7} />{t('Mitschreiben')}{live && <span className="gn-live-dot" aria-label={t('läuft')} />}</button>}
-      </nav>
-      <div className="gn-side-label">{t('Ordner')}</div>
-      <nav className="gn-folder-nav" onClick={() => { if (narrow()) setCollapsed(true); }}>
-        {folders.filter(f => !f.parentId).sort((a, b) => a.name.localeCompare(b.name, 'de')).map(f => <button key={f.id} data-drop={f.id} className={`${view === 'documents' && path[0]?.id === f.id ? 'active' : ''} ${drag?.over === f.id ? 'drop-over' : ''}`} onClick={() => openFolder(f.id)}><i style={{ background: f.color }} />{f.name}<span className="gn-count">{library.notes.filter(n => n.folderId === f.id).length || ''}</span></button>)}
-        <button data-tour="folder" className="gn-add-folder" onClick={e => { e.stopPropagation(); if (narrow()) setCollapsed(true); createFolder(); }}><FolderPlus size={18} strokeWidth={1.7} />{t('Neuer Ordner')}</button>
-      </nav>
-      <nav className="gn-side-foot" onClick={() => { if (narrow()) setCollapsed(true); }}>
-        <button data-tour="settings" onClick={props.openSettings}><Settings size={19} strokeWidth={1.7} />{t('Einstellungen')}</button>
-        <button onClick={props.openHelp}><CircleHelp size={19} strokeWidth={1.7} />{t('Hilfe')}</button>
-        <button data-tour="new-doc" className="gn-side-new" onClick={() => props.createNote(view === 'documents' ? folderId : undefined)}><FilePlus2 size={18} strokeWidth={2} />{t('Neues Dokument')}</button>
-      </nav>
-    </aside>
-    {collapsed && <button className="gn-expand" aria-label={t('Seitenleiste einblenden')} onClick={() => setCollapsed(false)}><SidebarIcon /></button>}
-    <div className="gn-pill">
-      {searching ? <span className="gn-search"><Search size={18} /><input autoFocus placeholder={t('Suchen')} aria-label={t('Dokumente und Ordner suchen')} value={query} onChange={e => { setQuery(e.target.value); if (view === 'profiles') props.setView('documents'); }} /><button aria-label={t('Suche schließen')} onClick={() => { setQuery(''); setSearching(false); }}><X size={16} /></button></span>
-        : view !== 'profiles' && <button aria-label={t('Suchen')} title={t('Suchen')} onClick={() => setSearching(true)}><Search size={24} strokeWidth={1.7} /></button>}
-      {collapsed && !searching && <CoinButton compact />}
-      {collapsed && <button className="gn-gear" aria-label={t('Einstellungen')} title={t('Einstellungen')} onClick={props.openSettings}><Settings size={24} strokeWidth={1.7} /></button>}
-    </div>
+  const goView = (v: LibraryView) => { setMenu(null); stopSelecting(); setQuery(''); setSearching(false); setFolderId(undefined); props.setView(v); };
+  return <div className={`gn-shell tabbed collapsed view-${view}`}>
+    <TabBar view={view} live={live} onView={goView} onNew={() => props.createNote(view === 'documents' ? folderId : undefined)} onLecture={props.lecture} onSettings={props.openSettings} dropOver={drag?.over === 'root'} />
     <main className="gn-main">
       {path.length > 0 && view === 'documents' && !query && <nav className="gn-crumbs" aria-label={t('Ordnerpfad')}><button data-drop="root" className={drag?.over === 'root' ? 'drop-over' : ''} onClick={() => openFolder(undefined)}>{t('Dokumente')}</button>{path.map((f, i) => <span key={f.id}><ChevronRight size={14} />{i === path.length - 1 ? <strong>{f.name}</strong> : <button data-drop={f.id} className={drag?.over === f.id ? 'drop-over' : ''} onClick={() => openFolder(f.id)}>{f.name}</button>}</span>)}</nav>}
       {live && <LiveBannerSlot onOpen={props.lecture} />}
-      {home ? <div className="gn-head"><h1>{t('Dokumente')}</h1>
-      </div> : current && view === 'documents' && !query ? <div className="gn-folder-head" style={{ ['--fc' as string]: current.color }}>
+      {home ? null : current && view === 'documents' && !query ? <div className="gn-folder-head" style={{ ['--fc' as string]: current.color }}>
         <span className="gn-folder-badge" aria-hidden="true"><FolderClosed size={22} strokeWidth={1.8} /></span>
         <input key={current.id} className="gn-folder-name" aria-label={t('Ordnername')} defaultValue={current.name} maxLength={100} autoFocus={nameFocus === current.id}
           onFocus={e => { if (nameFocus === current.id) { e.currentTarget.select(); setNameFocus(null); } }}
@@ -204,11 +182,10 @@ export function LibraryShell(props: {
         <div className="gn-folder-colors" role="radiogroup" aria-label={t('Ordnerfarbe')}>{FOLDER_COLORS.map(c => <button key={c} role="radio" aria-checked={current.color === c} aria-label={`Farbe ${c}`} style={{ background: c }} className={current.color === c ? 'on' : ''} onClick={() => editFolder(current.id, f => ({ ...f, color: c }))}>{current.color === c && <Check size={13} strokeWidth={3} />}</button>)}</div>
         <button className="gn-folder-del" aria-label={t('Ordner löschen')} title={t('Ordner löschen')} onClick={() => remove({ kind: 'folder', folder: current, updated: current.updated, name: current.name })}><Trash2 size={18} /></button>
       </div> : <h1>{title}</h1>}
-      {home && <CoinWallet />}
       {view === 'profiles' ? props.children : <>
         <div className="gn-toolbar">
-          <div className="gn-filter"><button className="gn-menu-trigger" onClick={() => setMenu(menu === 'filter' ? null : 'filter')} aria-haspopup="menu"><ListFilter size={24} strokeWidth={1.6} /><span>{view === 'favorites' ? t('Dokumente') : filterLabel}</span></button>
-            {menu === 'filter' && <Menu><small>{t('Anzeigen')}</small>{(['all', 'notes', 'folders'] as Filter[]).map(f => <button key={f} role="menuitemradio" aria-checked={filter === f} onClick={() => { setFilter(f); remember('hs-filter', f); setMenu(null); }}>{filter === f ? <Check size={16} /> : <span className="gn-gap" />}{{ all: t('Alle'), notes: t('Nur Dokumente'), folders: t('Nur Ordner') }[f]}</button>)}<small>{t('Sortieren')}</small>{(['updated', 'name'] as Sort[]).map(s => <button key={s} role="menuitemradio" aria-checked={sort === s} onClick={() => { setSort(s); remember('hs-sort', s); setMenu(null); }}>{sort === s ? <Check size={16} /> : <span className="gn-gap" />}{s === 'updated' ? t('Zuletzt geändert') : t('Name')}</button>)}</Menu>}
+          <div className="gn-filter"><button className="gn-menu-trigger" onClick={() => setMenu(menu === 'filter' ? null : 'filter')} aria-haspopup="menu"><ListFilter size={24} strokeWidth={1.6} /><span>{view === 'documents' ? filterLabel : t('Sortieren')}</span></button>
+            {menu === 'filter' && <Menu>{view === 'documents' && <><small>{t('Anzeigen')}</small>{(['all', 'notes', 'folders', 'favorites'] as Filter[]).map(f => <button key={f} role="menuitemradio" aria-checked={filter === f} onClick={() => { setFilter(f); remember('hs-filter', f); setMenu(null); }}>{filter === f ? <Check size={16} /> : <span className="gn-gap" />}{{ all: t('Alle'), notes: t('Nur Dokumente'), folders: t('Nur Ordner'), favorites: t('Nur Favoriten') }[f]}</button>)}</>}<small>{t('Sortieren')}</small>{(['updated', 'name'] as Sort[]).map(s => <button key={s} role="menuitemradio" aria-checked={sort === s} onClick={() => { setSort(s); remember('hs-sort', s); setMenu(null); }}>{sort === s ? <Check size={16} /> : <span className="gn-gap" />}{s === 'updated' ? t('Zuletzt geändert') : t('Name')}</button>)}</Menu>}
           </div>
           {selecting ? <div className="gn-actions gn-selecting">
             <span className="gn-pick-count">{picked.size} {t('ausgewählt')}</span>
@@ -216,18 +193,14 @@ export function LibraryShell(props: {
             <button className="gn-text-button danger" disabled={!picked.size} onClick={removePicked}><Trash2 size={17} />{t('Löschen')}</button>
             <button className="gn-new-button" onClick={stopSelecting}>{t('Fertig')}</button>
           </div> : <div className="gn-actions">
-            {view === 'documents' && <div className="gn-new"><button className="gn-new-button gn-menu-trigger" onClick={() => setMenu(menu === 'new' ? null : 'new')} aria-haspopup="menu"><span>+</span>{t('Neu')}</button>
-              {menu === 'new' && <Menu><button role="menuitem" onClick={() => { setMenu(null); props.createNote(folderId); }}><FilePlus2 size={18} />{t('Dokument')}</button>{!live && !isAndroid() && <button role="menuitem" onClick={() => { setMenu(null); props.lecture(); }}><Mic size={18} />{t('Mitschreiben')}</button>}<button role="menuitem" onClick={() => createFolder(view === 'documents' ? folderId : undefined)}><FolderPlus size={18} />{t('Ordner')}</button><button role="menuitem" onClick={() => { setMenu(null); props.photoImport(folderId); }}><Camera size={18} />{t('Aus Foto (Text oder Tafel)')} <span className="exp-badge">{t('Experimentell')}</span></button></Menu>}</div>}
+            {view === 'documents' && filter !== 'favorites' && <button className="gn-icon" data-tour="folder" aria-label={t('Neuer Ordner')} title={t('Neuer Ordner')} onClick={() => createFolder(folderId)}><FolderPlus size={24} strokeWidth={1.6} /></button>}
             <button className="gn-icon" aria-label={layoutMode === 'grid' ? t('Als Liste anzeigen') : t('Als Raster anzeigen')} title={layoutMode === 'grid' ? t('Liste') : t('Raster')} onClick={() => { const next = layoutMode === 'grid' ? 'list' : 'grid'; setLayoutMode(next); remember('hs-layout', next); }}>{layoutMode === 'grid' ? <LayoutGrid size={24} strokeWidth={1.6} /> : <List size={24} strokeWidth={1.6} />}</button>
             <span className="gn-divider" />
             <button className="gn-icon" title={t('Auswählen')} aria-label={t('Auswählen')} disabled={!items.length} onClick={() => { setMenu(null); setSelecting(true); }}><CheckCheck size={24} strokeWidth={1.6} /></button>
           </div>}
         </div>
-        {items.length ? (layoutMode === 'list' ? <div className="gn-grid list">{items.map(card)}</div> : <>
-          {items.some(i => i.kind === 'folder') && <><h2 className="gn-section">{t('Ordner')}</h2><div className="gn-grid gn-folders">{items.filter(i => i.kind === 'folder').map(card)}</div></>}
-          {items.some(i => i.kind === 'note') && <>{items.some(i => i.kind === 'folder') && <h2 className="gn-section">{t('Dokumente')}</h2>}<div className="gn-grid">{items.filter(i => i.kind === 'note').map(card)}</div></>}
-        </>)
-          : <div className="gn-empty"><EmptyIllustration star={view === 'favorites'} /><p>{query ? t('Nichts gefunden für „{q}“.', { q: query }) : view === 'favorites' ? t('Es befinden sich keine Dokumente in „Favoriten“.') : t('Dieser Ordner ist leer.')}</p>{view === 'documents' && !query && <button className="gn-new-button" onClick={() => props.createNote(folderId)}><span>+</span>{t('Neues Dokument')}</button>}</div>}
+        {items.length ? <div className={`gn-grid ${layoutMode === 'list' ? 'list' : ''}`}>{items.map(card)}</div>
+          : <div className="gn-empty"><EmptyIllustration star={view === 'favorites'} /><p>{query ? t('Nichts gefunden für „{q}“.', { q: query }) : view === 'transcripts' ? t('Noch keine Transkripte. Nimm den Unterricht mit „Mitschreiben“ auf, dann steht er hier als Text.') : view === 'favorites' || filter === 'favorites' ? t('Es befinden sich keine Dokumente in „Favoriten“.') : t('Dieser Ordner ist leer.')}</p>{view === 'transcripts' ? !live && !isAndroid() && <button className="gn-new-button" onClick={props.lecture}><Mic size={18} />{t('Mitschreiben')}</button> : view === 'documents' && !query && filter !== 'favorites' && <button className="gn-new-button" onClick={() => props.createNote(folderId)}><span>+</span>{t('Neues Dokument')}</button>}</div>}
       </>}
       {drag && current && view === 'documents' && <div className={`gn-dropout ${drag.over === (current.parentId || 'root') ? 'drop-over' : ''}`} data-drop={current.parentId || 'root'}><CornerLeftUp size={18} />{t('Hierher ziehen: raus aus „')}{current.name}“</div>}
     </main>
@@ -285,6 +258,29 @@ export const MiniPreview = memo(function MiniPreview({ note, profiles }: { note:
 });
 
 /** Folder tile: a stack of coloured sheets with a folder symbol (own design, no desktop folder look-alike). */
+/** The bar at the bottom: the most important places, with „new document“ in the middle. */
+function TabBar({ view, live, onView, onNew, onLecture, onSettings, dropOver }: { view: LibraryView; live: boolean; onView: (v: LibraryView) => void; onNew: () => void; onLecture: () => void; onSettings: () => void; dropOver: boolean }) {
+  const { count, enabled } = useCoins();
+  const record = !isAndroid();
+  const tab = (key: string, label: string, icon: ReactNode, onClick: () => void, extra: { active?: boolean; tour?: string; drop?: string; badge?: ReactNode; cls?: string } = {}) =>
+    <button key={key} className={`tb-item ${extra.active ? 'active' : ''} ${extra.cls || ''}`} data-tour={extra.tour} data-drop={extra.drop} aria-current={extra.active ? 'page' : undefined} onClick={onClick}><span className="tb-icon">{icon}{extra.badge}</span><span className="tb-label">{label}</span></button>;
+  const left = [
+    tab('docs', t('Dokumente'), <Files size={23} strokeWidth={1.7} />, () => onView('documents'), { active: view === 'documents' || view === 'favorites', drop: 'root', cls: dropOver ? 'drop-over' : '' }),
+    record && tab('tr', t('Transkripte'), <AudioLines size={23} strokeWidth={1.7} />, () => onView('transcripts'), { active: view === 'transcripts', tour: 'transcripts' }),
+    tab('hand', t('Handschrift'), <span className="tb-hand">Aa</span>, () => onView('profiles'), { active: view === 'profiles', tour: 'profiles' }),
+  ].filter(Boolean);
+  const right = [
+    record && tab('rec', t('Mitschreiben'), <Mic size={23} strokeWidth={1.7} />, onLecture, { tour: 'lecture', badge: live ? <i className="tb-live" aria-label={t('läuft')} /> : undefined }),
+    enabled && tab('coins', t('Münzen'), <CoinIcon size={23} />, openCoins, { tour: 'coins', badge: <b className="tb-count">{count}</b> }),
+    tab('set', t('Einstellungen'), <Settings size={23} strokeWidth={1.7} />, onSettings, { tour: 'settings' }),
+  ].filter(Boolean);
+  return <nav className="gn-tabbar" aria-label={t('Bibliothek')}>
+    <div className="tb-side">{left}</div>
+    <button className="tb-new" data-tour="new-doc" aria-label={t('Neues Dokument')} title={t('Neues Dokument')} onClick={onNew}><Plus size={30} strokeWidth={2.4} /></button>
+    <div className="tb-side">{right}</div>
+  </nav>;
+}
+
 function FolderIcon({ color }: { color: string }) {
   return <span className="hs-folder" style={{ ['--fc' as string]: color }} aria-hidden="true"><span className="hs-folder-sheet b" /><span className="hs-folder-sheet a" /><span className="hs-folder-face"><FolderClosed size={30} strokeWidth={1.6} /></span></span>;
 }

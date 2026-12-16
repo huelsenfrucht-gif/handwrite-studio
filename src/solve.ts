@@ -7,8 +7,8 @@ import type { Lecture } from './lecture';
 /**
  * „Lösen“ während einer Aufnahme: die letzten etwa 2 Minuten Text (kein Ton) gehen an unseren
  * Server (server/solve, Cloudflare Worker), der die zuletzt gestellte Frage findet und kurz beantwortet.
- * Kosten (vom Inhaber so gewünscht): 1 Lösung am Tag kostenlos, danach kostet jede 1 Münze
- * (eine Münze pro Lösung). Werbung gibt es dafür nie, weil gerade aufgenommen wird.
+ * Kosten (vom Inhaber so gewünscht): 2 Lösungen am Tag kostenlos, danach kostet je zwei Lösungen 1 Münze
+ * (bezahlt bei der ersten der beiden). Findet Lösen keine Frage, kostet es nichts. Werbung gibt es dafür nie, weil gerade aufgenommen wird.
  */
 export const SOLVE = {
   /** Address of the deployed worker, e.g. https://handwritten-solve.<account>.workers.dev. Empty hides the button. */
@@ -16,8 +16,8 @@ export const SOLVE = {
   /** Must match APP_KEY in server/solve/wrangler.toml. Not a secret, only keeps random callers away. */
   key: 'hw-solve-2026-7f3c9a',
   seconds: 120,
-  freePerDay: 1,
-  solvesPerCoin: 1,
+  freePerDay: 2,
+  solvesPerCoin: 2,
 };
 const KEY = 'hs-solve', OK = 'hs-solve-ok', DEVICE = 'hs-device';
 const mock = () => import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('solve');
@@ -132,4 +132,16 @@ if (typeof window !== 'undefined' && hasNative()) {
   void takeNativeCharges();
   onCoinsChange(syncNative);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void takeNativeCharges(); else syncNative(); });
+}
+
+/** Earlier answers stay on this device, so you can swipe back to them (newest last, at most 30). */
+export type SolveEntry = { at: string; items: SolveItem[] };
+const HISTORY = 'hs-solve-history', HISTORY_MAX = 30;
+export function solveHistory(): SolveEntry[] {
+  try { const v = JSON.parse(localStorage.getItem(HISTORY) || '[]'); return Array.isArray(v) ? v.filter(e => e && Array.isArray(e.items) && e.items.length).slice(-HISTORY_MAX) : []; } catch { return []; }
+}
+export function rememberSolve(items: SolveItem[]): SolveEntry[] {
+  const list = [...solveHistory(), { at: new Date().toISOString(), items }].slice(-HISTORY_MAX);
+  try { localStorage.setItem(HISTORY, JSON.stringify(list)); } catch { /* private mode */ }
+  return list;
 }

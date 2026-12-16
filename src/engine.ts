@@ -1,4 +1,4 @@
-import { demoGlyphs } from './demo';
+import { demoGlyphs, MATH_SIGNS } from './demo';
 import { textMargins, textLines, type Drawing, type Note, type Profile, type PlacedGlyph, type Glyph, type RasterInk, type Stroke } from './model';
 import { composeWord, profileStyle } from './contextual';
 import { connect, endpoints } from './joins';
@@ -120,7 +120,7 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
      const glued=i>0&&!!sources[i-1].glue,join=i>0&&!wrapped&&!glued?joinStroke(sources[i-1],glyph,sources[i-1].advance*spacing):undefined,local=join?[...glyph.strokes,join]:glyph.strokes;
      const baseline=y+80*size+wordY+letterY;
      const strokes=local.map(stroke=>stroke.map(p=>({x:x+letterX+(p.x*cos-(p.y-80)*sin+wordOffset*(cos-1))*scale,y:baseline+((p.y-80)*cos+(p.x+wordOffset)*sin)*scale,p:p.p})));
-     const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&!SIMPLE_MARKS.has(char);
+     const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&!SIMPLE_MARKS.has(char)&&!MATH_SIGNS.has(char);
      const unsupported=glyph===missingGlyph||(!demoGlyphs[char]&&!profile?.glyphs[char]?.length&&glyph.source==='demo'&&!profile?.words?.some(w=>w.text.includes(char)));
      if(isFallback)fallback.add(char);if(unsupported)missing.add(char);
      const raster=glyph.raster?{...glyph.raster,x:x+glyph.raster.x*scale,y:y+80*size+(glyph.raster.y-80)*scale+wordY,width:glyph.raster.width*scale,height:glyph.raster.height*scale}:undefined;

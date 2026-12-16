@@ -14,7 +14,7 @@ const store = (k: string, v?: string) => { try { if (v === undefined) return loc
 export const tutorialSeen = () => store(DONE_KEY) === '1';
 export const markTutorialSeen = () => { store(DONE_KEY, '1'); };
 /** The guided tour, by version: raise TOUR_VERSION when the tour gets new steps, then everyone sees it once after the update. */
-const TOUR_KEY = 'hs-tour-version', TOUR_VERSION = '2';
+const TOUR_KEY = 'hs-tour-version', TOUR_VERSION = '3';
 export const tourSeen = () => store(TOUR_KEY) === TOUR_VERSION;
 export const markTourSeen = () => { store(TOUR_KEY, TOUR_VERSION); };
 
@@ -57,7 +57,7 @@ export function Tutorial({ onClose, onSkip, required, only, welcome }: { onClose
   const native = hasNative();
   const coinsOn = useCoins().enabled;
   const slides: Slide[] = welcome === 'update' ? [
-    { key: 'welcome', eyebrow: t('Neu in Handwritten'), title: t('Schau dir an, was neu ist'), text: forDevice(coinsOn ? t('Handwritten kann jetzt mehr: Mit Münzen schaust du Werbung vorab und hast in der Schule Ruhe, Transkripte stehen bei deinen Dokumenten, und die KI-Analyse bereitet dich auf die nächste Stunde vor. Ein kurzer Rundgang zeigt dir alles direkt an den echten Knöpfen.') : t('Handwritten kann jetzt mehr: Transkripte stehen bei deinen Dokumenten, die KI-Analyse bereitet dich auf die nächste Stunde vor, und vieles ist einfacher geworden. Ein kurzer Rundgang zeigt dir alles direkt an den echten Knöpfen.')),
+    { key: 'welcome', eyebrow: t('Neu in Handwritten'), title: t('Schau dir an, was neu ist'), text: forDevice(coinsOn ? t('Handwritten ist jetzt übersichtlicher: Alles Wichtige steht unten in einer Leiste, neue Blätter legst du mit dem Plus in der Mitte an, und Transkripte haben einen eigenen Platz. Mit Münzen schaust du Werbung vorab und hast in der Schule Ruhe. Ein kurzer Rundgang zeigt dir alles direkt an den echten Knöpfen.') : t('Handwritten ist jetzt übersichtlicher: Alles Wichtige steht unten in einer Leiste, neue Blätter legst du mit dem Plus in der Mitte an, und Transkripte haben einen eigenen Platz. Ein kurzer Rundgang zeigt dir alles direkt an den echten Knöpfen.')),
       points: [t('Dauert nur ein paar Minuten'), t('Deine Dokumente und Handschriften bleiben, wie sie sind')],
       visual: <div className="tu-paper"><Hand text="Neu!" width={300} zone={30} /><span className="tu-paper-line" /><span className="tu-paper-line" /></div> },
   ] : welcome ? [
