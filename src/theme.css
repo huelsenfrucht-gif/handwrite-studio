@@ -2250,3 +2250,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .coin-invite-redeem .spin{animation:gn-spin 1s linear infinite}
 .coin-invite-msg{margin:0;font-size:13px;line-height:1.4;color:#b3261e;text-align:center}
 .coin-invite-msg.ok{color:#16946f}
+/* Aufnahme-Leiste bleibt beim Scrollen oben stehen (über den Kacheln, unter Menüs und Fenstern) */
+.gn-shell.tabbed .gn-main .tr-banner{position:sticky;top:calc(10px + env(safe-area-inset-top));z-index:30}
+/* Was oberhalb der Leiste durchscrollt, verdecken: zwei Schatten in Hintergrundfarbe hinter der Leiste (auch hinter den runden Ecken) */
+.gn-shell.tabbed .gn-main .tr-banner{box-shadow:0 1px 0 var(--hs-line),0 14px 34px -22px #22201f66,0 -24px 0 0 rgb(248,247,245),0 -70px 0 0 rgb(248,247,245)}

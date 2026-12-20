@@ -19,7 +19,7 @@ export const INVITE = {
   url: SOLVE.url,
   key: SOLVE.key,
   reward: 25,
-  welcome: 5,
+  welcome: 10,
   days: 7,
   /** Where the invite link points (App Store page once it exists, until then the website). */
   link: 'https://huelsenfrucht-gif.github.io/handwrite-studio/',
