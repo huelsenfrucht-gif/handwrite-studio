@@ -12,15 +12,12 @@
  */
 
 import { mathText } from '../../../src/mathText';
-import { invite, type KV } from './invite';
 import { blockedReason, modelAllowed, providerAllowed, PROVIDERS, type Provider } from './providers';
 
 export type Env = {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   APP_KEY?: string;
-  /** „Freunde einladen“ (KV namespace, see wrangler.toml). Without it the invite paths answer 503. */
-  INVITES?: KV;
   /** API-Schlüssel der Anbieter (Secrets), z. B. GROQ_API_KEY. */
   [key: string]: unknown;
 };
@@ -196,8 +193,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
     const isStatus = req.method === 'GET' && url.pathname === '/status';
-    const inviteAction = req.method === 'POST' && /^\/invite\/(code|redeem|claim)$/.exec(url.pathname)?.[1];
-    if (!isStatus && !inviteAction && (req.method !== 'POST' || url.pathname !== '/solve')) return json({ error: 'not_found' }, 404);
+    if (!isStatus && (req.method !== 'POST' || url.pathname !== '/solve')) return json({ error: 'not_found' }, 404);
     // Not a real secret (it ships inside the app), but it keeps random callers away.
     if (env.APP_KEY && req.headers.get('x-handwritten-key') !== env.APP_KEY && url.searchParams.get('key') !== env.APP_KEY) return json({ error: 'forbidden' }, 403);
     if (isStatus) return json({ time: new Date().toISOString(), note: 'Nur diese Server-Instanz, seit ihrem Start.', providers: status(env) });
@@ -205,12 +201,6 @@ export default {
     const device = (req.headers.get('x-device') || req.headers.get('cf-connecting-ip') || 'anon').slice(0, 64);
     if (env.LIMITER && !(await env.LIMITER.limit({ key: device })).success) return json({ error: 'slow_down' }, 429);
     let body: unknown; try { body = await req.json(); } catch { return json({ error: 'bad_request' }, 400); }
-    if (inviteAction) {
-      if (!env.INVITES) return json({ error: 'off' }, 503);
-      if (!body || typeof body !== 'object') return json({ error: 'bad_request' }, 400);
-      const r = await invite(env.INVITES, inviteAction, body as Record<string, unknown>);
-      return json(r.body, r.status);
-    }
     const r = cleanRequest(body); if (!r) return json({ error: 'bad_request' }, 400);
     try { return json(await solveShared(env, r)); }
     catch { return json({ error: 'busy' }, 503); }

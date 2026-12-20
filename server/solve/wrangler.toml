@@ -12,12 +12,6 @@ enabled = false
 binding = "AI"
 
 # Höchstens 6 Anfragen pro Minute und Gerät
-# „Freunde einladen“: Einladungscodes und eingelöste Geräte (ohne Namen/Inhalte).
-# Einmal anlegen: npx wrangler kv namespace create INVITES  → die ausgegebene id hier eintragen und den Block einkommentieren.
-# [[kv_namespaces]]
-# binding = "INVITES"
-# id = "<id>"
-
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1001"

@@ -2231,25 +2231,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .sp .math-keys{margin-bottom:0}
 /* Aufnahme-Leiste mit Taskleiste unten: rechts gibt es keinen Knopf mehr daneben, also volle Breite wie das Raster (mittig) */
 .gn-shell.tabbed .gn-main .tr-banner,.gn-shell.tabbed:not(.collapsed) .gn-main .tr-banner{margin-left:0;margin-right:0}
-/* Münz-Fenster: „Freunde einladen“ (neutral, wie das Münz-Fenster) */
-.coin-invite{display:grid;gap:12px;margin-top:2px;padding:16px;border-radius:18px;background:#f6f5f3}
-.coin-invite-head{display:flex;align-items:flex-start;gap:12px}
-.coin-invite-head>span:last-child{display:grid;gap:3px;min-width:0}
-.coin-invite-head strong{font-family:var(--hs-serif);font-size:17px;font-weight:700;color:#22201f}
-.coin-invite-head small{font-size:13px;line-height:1.4;color:#7a6a5f}
-.coin-invite-icon{flex:0 0 38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#d9f6ec;color:#16946f}
-.coin-invite-row{display:flex;align-items:center;gap:10px}
-.coin-invite-code{flex:1;min-width:0;display:grid;place-items:center;height:48px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px #e9e4de;font:700 22px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;color:#22201f;user-select:all;-webkit-user-select:all}
-.coin-invite-share{flex:none;margin:0;min-height:48px;gap:8px;padding:0 16px;background:#fff;color:#22201f;box-shadow:inset 0 0 0 1px #e9e4de}
-.coin-invite-share em{font-style:normal;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffc83d;color:#22201f;font-size:13px}
-.coin-invite-have{justify-self:center;font-size:13.5px}
-.coin-invite-redeem{display:flex;gap:8px}
-.coin-invite-redeem input{flex:1;min-width:0;height:44px;padding:0 14px;border:0;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px #e6cfb9;font:700 18px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#22201f}
-.coin-invite-redeem input::placeholder{font:500 15px/1 -apple-system,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:#a99a8f}
-.coin-invite-redeem .button{margin:0;min-height:44px;gap:6px}
-.coin-invite-redeem .spin{animation:gn-spin 1s linear infinite}
-.coin-invite-msg{margin:0;font-size:13px;line-height:1.4;color:#b3261e;text-align:center}
-.coin-invite-msg.ok{color:#16946f}
 /* Aufnahme-Leiste bleibt beim Scrollen oben stehen (über den Kacheln, unter Menüs und Fenstern) */
 .gn-shell.tabbed .gn-main .tr-banner{position:sticky;top:calc(10px + env(safe-area-inset-top));z-index:30}
 /* Was oberhalb der Leiste durchscrollt, verdecken: zwei Schatten in Hintergrundfarbe hinter der Leiste (auch hinter den runden Ecken) */

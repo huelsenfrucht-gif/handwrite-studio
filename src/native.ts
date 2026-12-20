@@ -15,8 +15,6 @@ interface HandwriteNativePlugin {
   solveSync(options: Record<string, unknown>): Promise<void>;
   solveTake(): Promise<{ charges: string[] }>;
   solveNotifications(): Promise<{ granted: boolean }>;
-  /** 64 hex characters from the keychain; survives reinstalling the app (invite friends). */
-  inviteKey(): Promise<{ key: string }>;
 }
 
 /** The app's own Swift plugin (ios/App/App/HandwriteNativePlugin.swift). */
