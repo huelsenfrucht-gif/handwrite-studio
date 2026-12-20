@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Coins, Loader2, Play, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Check, Coins, Gift, Loader2, Play, Share2, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { addCoin, COIN_PACKS, openCoins, useCoins } from './coins';
 import { showRewardedAd } from './nativeAds';
 import { Mascot } from './Mascot';
+import { canRedeem, claimInvites, INVITE, initInvite, inviteAvailable, inviteId, normalizeCode, redeemCode, registerCode, type RedeemResult } from './invite';
 import { t } from './i18n';
 
 /** A coin: sun yellow with a fine ring and an „H“, like a stamped token. */
@@ -13,6 +15,9 @@ export function CoinIcon({ size = 20, empty = false }: { size?: number; empty?: 
     {!empty && <path d="M9.4 8.6v6.8M14.6 8.6v6.8M9.4 12h5.2" className="mark" />}
   </svg>;
 }
+
+/** Tells about coins for invited friends. */
+const invited = (n: number) => { if (n > 0) toast.success(n === 1 ? t('Eine Einladung hat geklappt: +{c} Münzen!', { c: INVITE.reward }) : t('{n} Einladungen haben geklappt: +{c} Münzen!', { n, c: n * INVITE.reward })); };
 
 const coinsLabel = (n: number) => n === 1 ? t('1 Münze') : t('{n} Münzen', { n });
 
@@ -40,6 +45,8 @@ export function CoinWallet() {
 export function CoinHost() {
   const [open, setOpen] = useState(false);
   useEffect(() => { const on = () => setOpen(true); window.addEventListener('hs-coins-open', on); return () => window.removeEventListener('hs-coins-open', on); }, []);
+  // Coins for friends who entered our invite code: collected at start (and whenever the sheet opens).
+  useEffect(() => { initInvite(); void claimInvites().then(invited); }, []);
   return open ? <CoinSheet onClose={() => setOpen(false)} /> : null;
 }
 
@@ -114,12 +121,65 @@ export function CoinSheet({ onClose }: { onClose: () => void }) {
               {busy ? <><Loader2 size={18} className="spin" />{t('Werbung wird geladen …')}</> : <><Play size={18} />{chosen.ads === 1 ? t('Werbung ansehen') : t('{n} Werbungen ansehen', { n: chosen.ads })}<em>+{chosen.coins}</em></>}
             </button>}
         <p className="coin-note" aria-live="polite">{note || (chosen.ads > 1 ? t('Die Werbungen laufen nacheinander, ohne Ton. Jede bringt sofort 1 Münze, der Bonus kommt am Ende.') : t('Die Werbung startet ohne Ton. Du kannst so viele Münzen sammeln, wie du möchtest.'))}</p>
-        <ol className="coin-steps">
+        {inviteAvailable() ? <InviteBox /> : <ol className="coin-steps">
           <li><span><Play size={18} /></span>{t('Werbung freiwillig ansehen')}</li>
           <li><span><CoinIcon size={20} /></span>{t('Münze kommt auf dein Konto')}</li>
           <li><span><Sparkles size={18} /></span>{t('Später ersetzt sie eine Werbung, zum Beispiel in der Schule')}</li>
-        </ol>
+        </ol>}
       </div>
     </section>
+  </div>;
+}
+
+const REDEEM_TEXT: Record<Exclude<RedeemResult, 'ok'>, string> = {
+  invalid: 'Ein Code hat 6 Zeichen, zum Beispiel K7QX4M.',
+  unknown: 'Diesen Code gibt es nicht. Prüf ihn bitte noch einmal.',
+  own: 'Das ist dein eigener Code. Gib ihn an Freunde weiter.',
+  used: 'Auf diesem Gerät wurde schon ein Code eingelöst.',
+  late: 'Codes lassen sich nur in den ersten 7 Tagen nach dem Laden einlösen.',
+  full: 'Dieser Code wurde schon sehr oft eingelöst.',
+  offline: 'Das hat gerade nicht geklappt. Versuch es gleich noch einmal.',
+};
+
+/** „Freunde einladen“: your code to pass on, and (on a new device) a field for a friend's code. */
+function InviteBox() {
+  const [code, setCode] = useState(''), [entry, setEntry] = useState(''), [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [redeemable, setRedeemable] = useState(canRedeem);
+  useEffect(() => { void inviteId().then(id => setCode(id.code)).catch(() => undefined); void claimInvites().then(invited); }, []);
+  const share = async () => {
+    if (!code) return;
+    await registerCode().catch(() => undefined);
+    const text = t('Schreib mit deiner eigenen Handschrift auf dem iPad: Lade dir Handwritten und gib unter „Münzen“ meinen Code {code} ein, dann bekommst du {n} Münzen geschenkt.', { code, n: INVITE.welcome });
+    try {
+      const { Share } = await import('@capacitor/share');
+      if ((await Share.canShare()).value) { await Share.share({ title: t('Handwritten'), text, url: INVITE.link, dialogTitle: t('Freunde einladen') }); return; }
+    } catch (e) { if (/cancel/i.test(String((e as Error)?.message || e))) return; }
+    try { await navigator.clipboard.writeText(`${text} ${INVITE.link}`); setMsg({ ok: true, text: t('Einladung kopiert.') }); } catch { /* nothing to do */ }
+  };
+  const redeem = async () => {
+    if (busy) return;
+    setBusy(true); setMsg(null);
+    const r = await redeemCode(entry);
+    setBusy(false);
+    if (r === 'ok') { setMsg({ ok: true, text: t('Geschafft! +{n} Münzen für dich – und deine Freundin oder dein Freund bekommt {m}.', { n: INVITE.welcome, m: INVITE.reward }) }); setRedeemable(false); setOpen(false); return; }
+    if (r === 'used' || r === 'late') setRedeemable(false);
+    setMsg({ ok: false, text: t(REDEEM_TEXT[r]) });
+  };
+  return <div className="coin-invite">
+    <div className="coin-invite-head">
+      <span className="coin-invite-icon"><Gift size={20} /></span>
+      <span><strong>{t('Freunde einladen')}</strong><small>{t('Für jede Person, die Handwritten neu lädt und deinen Code eingibt, bekommst du {n} Münzen.', { n: INVITE.reward })}</small></span>
+    </div>
+    <div className="coin-invite-row">
+      <span className="coin-invite-code" aria-label={t('Dein Code: {code}', { code })}>{code || '······'}</span>
+      <button className="button coin-invite-share" onClick={() => void share()} disabled={!code}><Share2 size={17} />{t('Einladen')}<em>+{INVITE.reward}</em></button>
+    </div>
+    {redeemable && (open
+      ? <form className="coin-invite-redeem" onSubmit={e => { e.preventDefault(); void redeem(); }}>
+          <input value={entry} onChange={e => setEntry(normalizeCode(e.target.value).slice(0, 6))} placeholder={t('Code eingeben')} aria-label={t('Code einer Freundin oder eines Freundes')} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoFocus inputMode="text" maxLength={8} />
+          <button className="button" type="submit" disabled={busy || entry.length < 6}>{busy ? <Loader2 size={17} className="spin" /> : <Check size={17} />}{t('Einlösen')}</button>
+        </form>
+      : <button className="text-button coin-invite-have" onClick={() => { setOpen(true); setMsg(null); }}>{t('Du hast einen Code bekommen? Hier einlösen (+{n})', { n: INVITE.welcome })}</button>)}
+    {msg && <p className={`coin-invite-msg ${msg.ok ? 'ok' : ''}`} role="status">{msg.text}</p>}
   </div>;
 }

@@ -12,6 +12,12 @@ enabled = false
 binding = "AI"
 
 # Höchstens 6 Anfragen pro Minute und Gerät
+# „Freunde einladen“: Einladungscodes und eingelöste Geräte (ohne Namen/Inhalte).
+# Einmal anlegen: npx wrangler kv namespace create INVITES  → die ausgegebene id hier eintragen und den Block einkommentieren.
+# [[kv_namespaces]]
+# binding = "INVITES"
+# id = "<id>"
+
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1001"
@@ -20,5 +26,8 @@ simple = { limit = 6, period = 60 }
 [vars]
 # APP_KEY muss zu SOLVE.key in src/solve.ts passen
 APP_KEY = "hw-solve-2026-7f3c9a"
-# Anbieter und Modelle: src/providers.ts. Mehr kostenlose Lösungen mit Groq:
+# Anbieter und Modelle: src/providers.ts (strenge Freigabeliste). Hauptanbieter ist Groq:
 #   npx wrangler secret put GROQ_API_KEY
+# Cloudflare Workers AI ist nur bedingt freigegeben (Cloudflare-Dienste: nicht für unter 16-Jährige).
+# Erst nach Klärung einschalten, indem die nächste Zeile auf "true" gesetzt wird:
+ALLOW_CLOUDFLARE_AI = "false"

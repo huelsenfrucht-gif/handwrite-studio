@@ -6,17 +6,21 @@
  * Ratenlimit). Nichts wird gespeichert oder protokolliert (keine Prompts, keine Antworten in Logs).
  *
  * Anbieter, in dieser Reihenfolge, nur kostenlose Kontingente (kein Weg zu Kosten):
- *   siehe src/providers.ts (Cloudflare Workers AI immer, Groq nur mit Schlüssel)
+ *   siehe src/providers.ts – strenge Freigabeliste (defaultDeny): Groq mit Schlüssel; Cloudflare Workers AI
+ *   nur, wenn der Inhaber ALLOW_CLOUDFLARE_AI = "true" setzt; alle anderen nie.
  * Sind alle erschöpft, antwortet der Worker mit 503 „busy“, die App sagt dann freundlich Bescheid.
  */
 
 import { mathText } from '../../../src/mathText';
-import { PROVIDERS, type Provider } from './providers';
+import { invite, type KV } from './invite';
+import { blockedReason, modelAllowed, providerAllowed, PROVIDERS, type Provider } from './providers';
 
 export type Env = {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   APP_KEY?: string;
+  /** „Freunde einladen“ (KV namespace, see wrangler.toml). Without it the invite paths answer 503. */
+  INVITES?: KV;
   /** API-Schlüssel der Anbieter (Secrets), z. B. GROQ_API_KEY. */
   [key: string]: unknown;
 };
@@ -140,9 +144,12 @@ const health = new Map<string, Health>();
 const stat = (id: string) => { let h = health.get(id); if (!h) health.set(id, h = { restUntil: 0, fails: 0, ok: 0, errors: 0, limited: 0, ms: 0 }); return h; };
 export const resetHealth = () => health.clear();
 
-/** Providers that may run now: allowed, key present (if needed), not resting after a limit or repeated errors. */
+const hasKey = (env: Env, p: Provider) => p.kind === 'workers-ai' ? !!env.AI : typeof env[p.keyEnv || ''] === 'string' && !!env[p.keyEnv || ''];
+
+/** Providers that may run now: allowed by the policy and the licence check, key present (if needed),
+ *  not resting after a limit or repeated errors. */
 export function usable(env: Env, now = Date.now(), list = PROVIDERS) {
-  return list.filter(p => p.allowed && (p.kind === 'workers-ai' ? !!env.AI : typeof env[p.keyEnv || ''] === 'string' && !!env[p.keyEnv || '']) && stat(p.id).restUntil <= now);
+  return list.filter(p => providerAllowed(p, env) && modelAllowed(p) && hasKey(env, p) && stat(p.id).restUntil <= now);
 }
 
 /** Tries the free providers one after another (never two at once – that would waste free quota). */
@@ -175,8 +182,8 @@ export function solveShared(env: Env, r: SolveRequest) {
 /** Overview for the owner: which providers are on, resting or failing (no content, no keys). */
 export function status(env: Env, now = Date.now()) {
   return PROVIDERS.map(p => {
-    const h = stat(p.id), keyOk = p.kind === 'workers-ai' ? !!env.AI : !!env[p.keyEnv || ''];
-    return { id: p.id, model: p.model, on: p.allowed && keyOk, allowed: p.allowed, key: p.kind === 'workers-ai' ? 'cloudflare' : keyOk ? 'set' : `missing ${p.keyEnv}`,
+    const h = stat(p.id), keyOk = hasKey(env, p), blocked = blockedReason(p, env);
+    return { id: p.id, model: p.model, license: p.license, on: !blocked && keyOk, blocked: blocked || null, key: p.kind === 'workers-ai' ? 'cloudflare' : keyOk ? 'set' : `missing ${p.keyEnv}`,
       resting: h.restUntil > now ? new Date(h.restUntil).toISOString() : null, ok: h.ok, errors: h.errors, limited: h.limited, avgMs: h.ms, note: p.note };
   });
 }
@@ -189,7 +196,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
     const isStatus = req.method === 'GET' && url.pathname === '/status';
-    if (!isStatus && (req.method !== 'POST' || url.pathname !== '/solve')) return json({ error: 'not_found' }, 404);
+    const inviteAction = req.method === 'POST' && /^\/invite\/(code|redeem|claim)$/.exec(url.pathname)?.[1];
+    if (!isStatus && !inviteAction && (req.method !== 'POST' || url.pathname !== '/solve')) return json({ error: 'not_found' }, 404);
     // Not a real secret (it ships inside the app), but it keeps random callers away.
     if (env.APP_KEY && req.headers.get('x-handwritten-key') !== env.APP_KEY && url.searchParams.get('key') !== env.APP_KEY) return json({ error: 'forbidden' }, 403);
     if (isStatus) return json({ time: new Date().toISOString(), note: 'Nur diese Server-Instanz, seit ihrem Start.', providers: status(env) });
@@ -197,6 +205,12 @@ export default {
     const device = (req.headers.get('x-device') || req.headers.get('cf-connecting-ip') || 'anon').slice(0, 64);
     if (env.LIMITER && !(await env.LIMITER.limit({ key: device })).success) return json({ error: 'slow_down' }, 429);
     let body: unknown; try { body = await req.json(); } catch { return json({ error: 'bad_request' }, 400); }
+    if (inviteAction) {
+      if (!env.INVITES) return json({ error: 'off' }, 503);
+      if (!body || typeof body !== 'object') return json({ error: 'bad_request' }, 400);
+      const r = await invite(env.INVITES, inviteAction, body as Record<string, unknown>);
+      return json(r.body, r.status);
+    }
     const r = cleanRequest(body); if (!r) return json({ error: 'bad_request' }, 400);
     try { return json(await solveShared(env, r)); }
     catch { return json({ error: 'busy' }, 503); }

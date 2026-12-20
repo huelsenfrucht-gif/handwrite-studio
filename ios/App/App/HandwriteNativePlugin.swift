@@ -23,6 +23,7 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "solveSync", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "solveTake", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "solveNotifications", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "inviteKey", returnType: CAPPluginReturnPromise),
     ]
 
     static let sharePasteboard = "de.vonhuelsen.handwritten.share"
@@ -147,6 +148,37 @@ public class HandwriteNativePlugin: CAPPlugin, CAPBridgedPlugin {
     /// Asks once whether answers may appear as a notification (from Control Center, in any app).
     @objc func solveNotifications(_ call: CAPPluginCall) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in call.resolve(["granted": ok]) }
+    }
+
+    // MARK: Invite friends
+
+    /// A random key for „Freunde einladen“, kept in the keychain of this device: unlike app data it survives
+    /// deleting and reinstalling the app, so nobody can enter an invite code again and again on one iPad.
+    /// Never leaves the device as is; the app derives its invite code and a pseudonymous device id from it.
+    @objc func inviteKey(_ call: CAPPluginCall) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "de.vonhuelsen.handwritten.invite",
+            kSecAttrAccount as String: "key",
+        ]
+        var item: CFTypeRef?
+        let find = query.merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne], uniquingKeysWith: { $1 })
+        if SecItemCopyMatching(find as CFDictionary, &item) == errSecSuccess,
+           let data = item as? Data, let key = String(data: data, encoding: .utf8), key.count == 64 {
+            call.resolve(["key": key]); return
+        }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { call.reject("Kein Zufall verfügbar."); return }
+        let key = bytes.map { String(format: "%02x", $0) }.joined()
+        SecItemDelete(query as CFDictionary)
+        // Only on this device (not moved to a new iPad through a backup), readable after the first unlock.
+        let add = query.merging([
+            kSecValueData as String: Data(key.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ], uniquingKeysWith: { $1 })
+        let status = SecItemAdd(add as CFDictionary, nil)
+        guard status == errSecSuccess else { call.reject("Schlüsselbund nicht verfügbar."); return }
+        call.resolve(["key": key])
     }
 
     @objc func teacherApp(_ call: CAPPluginCall) {

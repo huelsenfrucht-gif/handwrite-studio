@@ -5,6 +5,7 @@ const mem = new Map<string, string>();
 const { addCoin, coinCount, COIN_PACKS } = await import('../src/coins');
 const { chargeSolve, nextCost, recentText, rememberSolve, solveHistory, SOLVE } = await import('../src/solve');
 const worker = await import('../server/solve/src/index');
+const policy = await import('../server/solve/src/providers');
 
 describe('coin shop', () => {
   beforeEach(() => mem.clear());
@@ -78,32 +79,46 @@ describe('Lösen: server', () => {
   it('falls back to the next free model and never calls two at once', async () => {
     worker.resetHealth();
     const calls: string[] = [];
-    const env = { AI: { run: vi.fn(async (model: string) => { calls.push(model); if (calls.length === 1) throw new Error('quota'); return { response: 'FRAGE: Wer?\nANTWORT: Bismarck.' }; }) } };
+    const env = { ALLOW_CLOUDFLARE_AI: 'true', AI: { run: vi.fn(async (model: string) => { calls.push(model); if (calls.length === 1) throw new Error('quota'); return { response: 'FRAGE: Wer?\nANTWORT: Bismarck.' }; }) } };
     expect(await worker.solve(env, { text: 'Wer wurde 1871 Kanzler?', lang: 'de' })).toMatchObject({ question: 'Wer?', answer: 'Bismarck.', found: true });
-    expect(calls).toEqual(['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
+    expect(calls).toEqual(['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b']);
   });
-  it('uses Groq first only with a key, rests a provider after its daily limit and never runs disallowed ones', async () => {
+  it('follows the strict allowlist: Groq only, Cloudflare only with the switch, never unverified models or other providers', async () => {
     worker.resetHealth();
     const order = (env: Record<string, unknown>) => worker.usable({ AI: { run: async () => ({}) }, ...env }).map(p => p.id);
-    expect(order({})).toEqual(['cf-gpt-oss-120b', 'cf-llama-3.3-70b', 'cf-gpt-oss-20b']);
-    expect(order({ GROQ_API_KEY: 'k', SAMBANOVA_API_KEY: 'k' })).toEqual(['groq-gpt-oss-120b', 'cf-gpt-oss-120b', 'groq-qwen3.8-27b', 'cf-llama-3.3-70b', 'groq-gpt-oss-20b', 'cf-gpt-oss-20b']);
+    expect(order({})).toEqual([]);
+    expect(order({ GROQ_API_KEY: 'k', SAMBANOVA_API_KEY: 'k' })).toEqual(['groq-gpt-oss-120b', 'groq-gpt-oss-20b']);
+    expect(order({ GROQ_API_KEY: 'k', ALLOW_CLOUDFLARE_AI: 'false' })).toEqual(['groq-gpt-oss-120b', 'groq-gpt-oss-20b']);
+    expect(order({ GROQ_API_KEY: 'k', ALLOW_CLOUDFLARE_AI: 'true' })).toEqual(['groq-gpt-oss-120b', 'groq-gpt-oss-20b', 'cf-gpt-oss-120b', 'cf-gpt-oss-20b']);
+    expect(policy.POLICY).toMatchObject({ defaultDeny: true, allowPaidFallback: false, allowTrialProviders: false, allowUnverifiedModels: false, allowMultiAccountQuotaBypass: false });
+    // Every model that can run is verified, has an allowed licence and belongs to an ALLOW (or switched-on CONDITIONAL) provider.
+    for (const p of policy.PROVIDERS) {
+      if (!policy.modelAllowed(p)) expect(order({ GROQ_API_KEY: 'k', SAMBANOVA_API_KEY: 'k', ALLOW_CLOUDFLARE_AI: 'true' })).not.toContain(p.id);
+      expect(policy.PROVIDER_POLICY[p.provider]).toBeTruthy();
+    }
+    expect(policy.providerAllowed({ ...policy.PROVIDERS[0], provider: 'unknown' }, {})).toBe(false);
+    expect(worker.status({ AI: { run: async () => ({}) } }).find(s => s.id === 'cf-llama-3.3-70b')?.on).toBe(false);
+  });
+  it('rests a provider after its daily limit until the reset', async () => {
+    worker.resetHealth();
+    const order = (env: Record<string, unknown>) => worker.usable({ AI: { run: async () => ({}) }, ALLOW_CLOUDFLARE_AI: 'true', ...env }).map(p => p.id);
     const seen: string[] = [];
-    const env = { AI: { run: vi.fn(async (model: string) => { seen.push(model); if (model.includes('120b')) throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); return { response: 'FRAGE: Was ist 2+2?\nANTWORT: 4' }; }) } };
+    const env = { ALLOW_CLOUDFLARE_AI: 'true', AI: { run: vi.fn(async (model: string) => { seen.push(model); if (model.includes('120b')) throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); return { response: 'FRAGE: Was ist 2+2?\nANTWORT: 4' }; }) } };
     expect((await worker.solve(env, { text: 'Was ist zwei plus zwei?', lang: 'de' })).answer).toBe('4');
-    expect(order({})).toEqual(['cf-llama-3.3-70b', 'cf-gpt-oss-20b']);
+    expect(order({})).toEqual(['cf-gpt-oss-20b']);
     seen.length = 0; await worker.solve(env, { text: 'Was ist zwei plus zwei?', lang: 'de' });
-    expect(seen).toEqual(['@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
+    expect(seen).toEqual(['@cf/openai/gpt-oss-20b']);
   });
   it('shares one answer between identical requests at the same moment', async () => {
     worker.resetHealth();
-    let n = 0; const env = { AI: { run: async () => { n++; await new Promise(r => setTimeout(r, 20)); return { response: 'FRAGE: A?\nANTWORT: B' }; } } };
+    let n = 0; const env = { ALLOW_CLOUDFLARE_AI: 'true', AI: { run: async () => { n++; await new Promise(r => setTimeout(r, 20)); return { response: 'FRAGE: A?\nANTWORT: B' }; } } };
     const r = { text: 'Was ist A eigentlich genau?', lang: 'de', subject: '' };
     await Promise.all([worker.solveShared(env, r), worker.solveShared(env, r), worker.solveShared(env, r)]);
     expect(n).toBe(1);
   });
   it('answers 503 when every free quota is used up, 403 without the app key', async () => {
     worker.resetHealth();
-    const env = { APP_KEY: 'k', AI: { run: async () => { throw new Error('quota'); } } };
+    const env = { APP_KEY: 'k', ALLOW_CLOUDFLARE_AI: 'true', AI: { run: async () => { throw new Error('quota'); } } };
     const req = (key: string) => new Request('https://x/solve', { method: 'POST', headers: { 'x-handwritten-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Was ist Photosynthese genau?' }) });
     expect((await worker.default.fetch(req('falsch'), env)).status).toBe(403);
     expect((await worker.default.fetch(req('k'), env)).status).toBe(503);
