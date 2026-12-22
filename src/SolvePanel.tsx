@@ -4,7 +4,7 @@ import { Mascot } from './Mascot';
 import { CoinIcon } from './CoinSheet';
 import { useCoins } from './coins';
 import { copyText, type Lecture } from './lecture';
-import { mathText } from './mathText';
+import { mathReadable, mathText } from './mathText';
 import { success, tap } from './haptics';
 import { getLang, locale, t } from './i18n';
 import { agreeSolve, askSolve, chargeSolve, nextCost, recentText, rememberSolve, SOLVE, solveAgreed, SolveFailure, solveHistory, useSolveDay, type SolveEntry, type SolveResult } from './solve';
@@ -65,7 +65,7 @@ export function SolvePanel({ live, subject, ask, onClose }: { live: Lecture; sub
   // All questions with their answers, one after another (for copying and for the handwriting document).
   const asText = (r: SolveResult) => r.items.map(x => x.question ? `${x.question}\n${x.answer}` : x.answer).join('\n\n');
   const write = (r: SolveResult) => { tap(); const title = r.items.length === 1 ? r.items[0].question : ''; window.dispatchEvent(new CustomEvent('hs-solve-write', { detail: { title: title || t('Lösungen'), text: asText(r) } })); onClose(); };
-  const copy = async (r: SolveResult) => { if (await copyText(r.items.length === 1 ? r.items[0].answer : asText(r))) { tap(); setCopied(true); } };
+  const copy = async (r: SolveResult) => { if (await copyText(mathReadable(r.items.length === 1 ? r.items[0].answer : asText(r)))) { tap(); setCopied(true); } };
   return <div className="solve-panel" role="dialog" aria-label={t('Lösen')}>
     <div className="solve-head">
       <span className="solve-title"><Lightbulb size={17} />{t('Lösen')}</span>
@@ -89,7 +89,7 @@ export function SolvePanel({ live, subject, ask, onClose }: { live: Lecture; sub
       onTouchEnd={e => { const s0 = swipe.current; swipe.current = null; if (!s0) return; const p = e.changedTouches[0], dx = p.clientX - s0.x, dy = p.clientY - s0.y; if (Math.abs(dx) > 60 && Math.abs(dy) < 50) go(dx > 0 ? -1 : 1); }}>
       {shown.r.items.map((x, n) => <div className="solve-item" key={n}>
         {x.question && <p className="solve-question">{shown.r.items.length > 1 && <b>{n + 1}. </b>}{x.question}</p>}
-        <p className="solve-answer">{x.answer}</p>
+        <p className="solve-answer">{mathReadable(x.answer)}</p>
       </div>)}
     </div>
     <Foot hint={t('KI-Vorschlag – kann falsch sein.')}><button className="button" onClick={() => void copy(shown.r)}><Copy size={15} />{copied ? t('Kopiert') : t('Kopieren')}</button><button className="button primary" onClick={() => write(shown.r)}><PenLine size={15} />{t('In Handschrift')}</button></Foot></>}

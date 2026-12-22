@@ -2,7 +2,7 @@ import { firm, success, tap } from './haptics';
 import NumberFlow from '@number-flow/react';
 import { Mascot } from './Mascot';
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { mathText } from './mathText';
+import { mathReadable } from './mathText';
 import { AlertTriangle, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Lightbulb, Mic, Pause, PenLine, Play, RotateCw, Sparkles, Star, Trash2, X } from 'lucide-react';
 import { download, safeName } from './export';
 import { adsAvailable } from './nativeAds';
@@ -337,7 +337,7 @@ export function Review(p: { lecture: Lecture; busy: string; error: ReactNode; na
 function AnalysisText({ text }: { text: string }) {
   const blocks: ReactNode[] = []; let list: string[] = [];
   const flush = () => { if (list.length) { blocks.push(<ul key={blocks.length}>{list.map((x, i) => <li key={i}>{rich(x)}</li>)}</ul>); list = []; } };
-  for (const raw of mathText(text).split('\n')) {
+  for (const raw of mathReadable(text).split('\n')) {
     const line = raw.trim(); if (!line) continue;
     const bullet = /^([-•*]|\d+[.)])\s+(\[[ x]\]\s*)?/.exec(line);
     if (line.startsWith('###')) { flush(); blocks.push(<h4 key={blocks.length}>{line.replace(/^#+\s*/, '').replace(/\*\*/g, '')}</h4>); }
@@ -350,7 +350,7 @@ function AnalysisText({ text }: { text: string }) {
 }
 /** **bold** parts of a line. */
 const rich = (line: string): ReactNode => line.split(/\*\*(.+?)\*\*/g).map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part);
-const analysisPlain = (text: string) => mathText(text).replace(/\*\*/g, '').split('\n').map(x => x.trim().replace(/^#+\s*/, '').replace(/^[•*]\s+/, '- ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+const analysisPlain = (text: string) => mathReadable(text).replace(/\*\*/g, '').split('\n').map(x => x.trim().replace(/^#+\s*/, '').replace(/^[•*]\s+/, '- ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 // MARK: KI-Analyse als Auftrag, der weiterläuft, wenn man das Transkript verlässt
 

@@ -1176,6 +1176,6 @@ export const EN: Record<string, string> = {
   'Ältere Lösung': 'Older answer',
   'Neuere Lösung': 'Newer answer',
   'Mehr Einstellungen': 'More settings',
-  'Mathe-Zeichen': 'Maths symbols',
+  'Formeln in Mathe-Zeichen umgewandelt.': 'Formulas turned into maths symbols.',
   'Größe, Abstände, Ränder und mehr': 'Size, spacing, margins and more',
 };

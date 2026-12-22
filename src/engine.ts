@@ -1,5 +1,7 @@
-import { demoGlyphs, MATH_SIGNS } from './demo';
-import { textMargins, textLines, type Drawing, type Note, type Profile, type PlacedGlyph, type Glyph, type RasterInk, type Stroke } from './model';
+import { demoGlyphs, markOver, MATH_SIGNS, SCRIPTS, scriptGlyph } from './demo';
+import { smooth, textMargins, textLines, type Drawing, type Note, type Profile, type PlacedGlyph, type Glyph, type RasterInk, type Stroke } from './model';
+import { formulaBoxes, formulaRanges, type Pen } from './formula';
+import { freeLine, vary } from './natural';
 import { composeWord, profileStyle } from './contextual';
 import { connect, endpoints } from './joins';
 export function random(seed: number) { let a=seed|0; return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;}; }
@@ -29,9 +31,13 @@ function joinStroke(prev:Glyph,cur:Glyph,gap=0):Stroke|undefined{
  * empty line, indent, list and table, but removes the formatting characters that are not meant
  * to be written by hand (**bold**, # headings, `code`, > quotes, [links](…), invisible characters).
  */
+/** Emojis cannot be written with a pen: ticks and arrows become signs, the others are left out. */
+const EMOJI: Record<string,string> = {'✅':'✓','☑':'✓','✔':'✓','❌':'✗','✖':'✗','❎':'✗','➡':'→','👉':'→','⬅':'←','⬆':'↑','⬇':'↓','⭐':'★','🌟':'★','➕':'+','➖':'-','➗':'÷','❗':'!','❓':'?','❕':'!','❔':'?'};
+const withoutEmoji = (text: string) => !/[\p{Extended_Pictographic}\u20e3\u{1f1e6}-\u{1f1ff}]/u.test(text) ? text : text.replace(/\ufe0f?\u20e3/g, '')
+  .replace(/(\p{Extended_Pictographic}|[\u{1f1e6}-\u{1f1ff}])[\ufe0f\u{1f3fb}-\u{1f3ff}]*( ?)/gu, (_m, c, space) => EMOJI[c] ? EMOJI[c] + space : demoGlyphs[c] ? c + space : '').replace(/\ufe0f/g, '');
 export function cleanText(text: string) { return cleanLines(text).map(l => l.text).join('\n'); }
 function cleanLines(text: string) {
-  return text.normalize('NFC').replace(/\r\n?|[\u2028\u2029\u0085]/g, '\n').replace(/[\u00a0\u202f\u2007]/g, ' ').replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
+  return withoutEmoji(text).normalize('NFC').replace(/\r\n?|[\u2028\u2029\u0085]/g, '\n').replace(/[\u00a0\u202f\u2007]/g, ' ').replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
     .split('\n').map(line => {
       if (/^\s*```/.test(line)) return null;
       if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) return { text: '', marked: false }; // horizontal rule
@@ -43,7 +49,7 @@ function cleanLines(text: string) {
         .replace(/^(\s*)\+(?=\s)/, '$1-')
         .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '$1').replace(/__(\S(?:.*?\S)?)__/g, '$1')
         .replace(/(^|[^\p{L}\p{N}*])\*(?!\s)([^*\n]*?[^\s*])\*(?![\p{L}\p{N}*])/gu, '$1$2')
-        .replace(/(^|[^\p{L}\p{N}_])_(?!\s)([^_\n]*?[^\s_])_(?![\p{L}\p{N}_])/gu, '$1$2')
+        .replace(/(^|[^\p{L}\p{N}_∑∏∫)\]])_(?![\s(])([^_\n]*?[^\s_])_(?![\p{L}\p{N}_])/gu, '$1$2')
         .replace(/`([^`\n]+)`/g, '$1')
         .replace(/!?\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
         .replace(/\\([\\`*_{}[\]()#+\-.!|>])/g, '$1') };
@@ -70,14 +76,8 @@ export type Highlight = { page: number; x: number; y: number; width: number; hei
 /** Table rows written as "| a | b |"; a row of dashes ("|---|---|") only separates the header. */
 const TABLE_ROW=/^[ \t]*\|.*\|[ \t]*$/,TABLE_RULE=/^[ \t|:\-]+$/;
 export const tableCells=(row:string)=>row.trim().slice(1,-1).split('|').map(c=>c.trim());
-/** A slightly uneven pen line, so table rules look drawn by hand and export as ink. */
-function handLine(x1:number,y1:number,x2:number,y2:number,rand:()=>number):Stroke{
- const length=Math.hypot(x2-x1,y2-y1),n=Math.max(2,Math.round(length/24)),nx=-(y2-y1)/(length||1),ny=(x2-x1)/(length||1),points:Stroke=[];
- for(let i=0;i<=n;i++){const t=i/n,w=i===0||i===n?0:(rand()-.5)*.9;points.push({x:x1+(x2-x1)*t+nx*w,y:y1+(y2-y1)*t+ny*w,p:.5});}
- return points;
-}
 function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
- const s=note.settings,profile=profiles.find(p=>p.id===s.profileId),rand=random(s.seed),style=profile?profileStyle(profile):null,rows=textLines(s);
+ const s=note.settings,profile=profiles.find(p=>p.id===s.profileId),rand=random(s.seed),/* its own sequence: the shape of letters never moves the lines */hand=random(s.seed^0x5bd1e995),style=profile?profileStyle(profile):null,rows=textLines(s);
  const glyphs:PlacedGlyph[]=[], missing=new Set<string>(), fallback=new Set<string>();
  const margins=textMargins(s),spacing=(s.letterSpacing||0)/100,mess=Math.max(0,Math.min(100,s.messiness||0))/100;
  // Letters inside a word are always joined (cursive); the word gap is the document setting.
@@ -90,15 +90,65 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
  // Line starts wander a little to the right, as much as set (up to about 4 mm).
  const shift=(s.lineStartShift||0)/100*16,lineStart0=()=>tracking&&shift?rand()*shift:0;
  let lastShift=0;
- const line=()=>{lastShift=lineStart0();x=indent+lastShift;y+=lh;if(paging&&y+80*size>last){page++;y=top;}};
+ // Tall formulas (a fraction in a fraction) need more room than one line: how far the ink of this and the previous line reaches.
+ let lineFrom=0,lineDown=0,prevDown=0,raised=0,pageTop=true;
+ /** Something is written on this line already (a line that starts a little further right is still empty). */
+ const begun=()=>x>indent&&glyphs.length>lineFrom;
+ const nextLine=()=>{prevDown=Math.max(glyphs.length>lineFrom?Math.max(lineDown,24*size):0,prevDown-lh);lineDown=0;raised=0;lineFrom=glyphs.length;};
+ const line=()=>{nextLine();lastShift=lineStart0();x=indent+lastShift;y+=lh;pageTop=false;if(paging&&y+80*size>last){page++;y=top;prevDown=0;pageTop=true;}};
+ /** Moves the current line down by whole lines until `up` fits below the line before (and `down` onto the page). */
+ const room=(up:number,down:number)=>{
+  const move=(dy:number,to:number)=>{for(const g of glyphs.slice(lineFrom)){g.page=to;g.y+=dy;g.strokes=g.strokes.map(st=>st.map(p=>({...p,y:p.y+dy})));if(g.raster)g.raster={...g.raster,y:g.raster.y+dy};}for(const b of bars.values())if(b.page===page&&Math.abs(b.y-(y+14*size))<.5){b.page=to;b.y+=dy;}y+=dy;page=to;};
+  const free=pageTop&&paging?y+80*size-6:lh-prevDown-15*size+raised;
+  if(up*size>free){const by=Math.ceil((up*size-free)/lh)*lh;raised+=by;move(by,page);}
+  if(paging&&!pageTop&&y+80*size+Math.max(0,down*size-lh*.45)>last+.5){prevDown=0;pageTop=true;const start=top+Math.max(0,Math.ceil((up*size+6-top-80*size)/lh))*lh;move(start-y,page+1);}
+  lineDown=Math.max(lineDown,down*size);
+ };
  const ink=(strokes:Stroke[])=>{const pts=strokes.flat(),minX=Math.min(...pts.map(p=>p.x)),minY=Math.min(...pts.map(p=>p.y));glyphs.push({id:String(index++),char:'',page,strokes,x:minX,y:minY,width:Math.max(1,Math.max(...pts.map(p=>p.x))-minX),height:Math.max(1,Math.max(...pts.map(p=>p.y))-minY),fallback:false,unsupported:false});};
+ /** Notes letters that come from the replacement font or cannot be written at all. */
+ const check=(char:string,glyph:Glyph)=>{
+  const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&!SIMPLE_MARKS.has(char)&&!MATH_SIGNS.has(char);
+  const unsupported=glyph===missingGlyph||(!demoGlyphs[char]&&!profile?.glyphs[char]?.length&&glyph.source==='demo'&&!profile?.words?.some(w=>w.text.includes(char)));
+  if(isFallback)fallback.add(char);if(unsupported)missing.add(char);return {isFallback,unsupported};
+ };
+ const pen:Pen={gap:spacing,space:wordGap,rand:hand,line:(x1,y1,x2,y2)=>freeLine(x1,y1,x2,y2,hand),smooth,glyphs:text=>{
+  const chars=Array.from(text),word=profile?composeWord(text,profile,rand).glyphs:[],own=word.some(g=>g.raster||g.hiddenByRaster)?[]:word;
+  const out=chars.map((c,i)=>own[i]||(demoGlyphs[c]||[missingGlyph])[0]);
+  const varied=out.map((g,i)=>g.glue||out[i-1]?.glue?g:vary(g,hand,1.35+mess));
+  chars.forEach((c,i)=>{const over=i>0&&markOver(c,varied[i-1]);if(over)varied[i]=over;});return varied;
+ }};
+ /** Writes a formula (fractions, roots, exponents …); a long one is broken between its parts. */
+ const formula=(source:string)=>{
+  let boxes=formulaBoxes(source,pen);const v=1+mess*2.5,total=boxes.reduce((n,b)=>n+b.w,0)*size;
+  if(begun()&&x+total>right)line();
+  // Wider than a whole line and unbreakable: write it smaller rather than over the margin.
+  const widest=Math.max(...boxes.map(b=>b.w))*size,fit=Math.min(1,(right-indent)/Math.max(1,widest));
+  // The writing drifts a little up or down along a long formula.
+  const drift=(hand()-.5)*Math.min(.024,7*size/Math.max(1,total)*4);let run=0;
+  for(const box of boxes){
+   const scale=size*fit;
+   if(begun()&&x+box.w*scale>right){line();run=0;}
+   if(box.parts.length||box.lines.length)room(box.up*fit,box.down*fit);
+   const baseline=y+80*size+run*drift;
+   for(const part of box.parts){
+    const {isFallback,unsupported}=check(part.char,part.glyph),k=part.k*scale,jy=(rand()-.5)*4*v*k+part.x*scale*drift,jx=mess?(rand()-.5)*8*mess*k:0,px=x+part.x*scale+jx,py=baseline+part.y*scale+jy;
+    glyphs.push({id:String(index++),char:part.char,page,strokes:part.glyph.strokes.map(st=>st.map(p=>({x:px+p.x*k,y:py+(p.y-80)*k,p:p.p}))),x:px,y:py-80*k,width:Math.max(1,part.glyph.advance*k),height:s.size*1.2*part.k*fit,fallback:isFallback,unsupported});
+   }
+   for(const stroke of box.lines)ink([stroke.map(p=>({...p,x:x+p.x*scale,y:baseline+p.y*scale+p.x*scale*drift}))]);
+   x+=box.w*scale;run+=box.w*scale;
+  }
+ };
  /** Writes running text between left and right, wrapping words and starting new lines/pages. */
  const flow=(text:string)=>{
   // "* ", "- " or "• " at the start of a line is a list item: write a real
   // handwritten dot and indent wrapped lines under the text, not the dot.
   let numbered=0;
-  const tokens=cleanText(text).replace(/^([ \t]*)[*\-•·▪◦](?=[ \t])/gm,'$1•').match(/[\p{L}\p{N}\p{M}]+|\s+|[^\p{L}\p{N}\s]/gu)||[];
-  for(const token of tokens) {
+  const prepared=cleanText(text).replace(/^([ \t]*)[*\-•·▪◦](?=[ \t])/gm,'$1•'),tokens:(string|{formula:string})[]=[];
+  const words=(part:string)=>{for(const w of part.match(/[\p{L}\p{N}\p{M}]+|\s+|[^\p{L}\p{N}\s]/gu)||[])tokens.push(w);};
+  prepared.split('\n').forEach((row,n)=>{let at=0;const br=n?'\n':'';const ranges=formulaRanges(row);if(!ranges.length){words(br+row);return;}
+   words(br+row.slice(0,ranges[0][0]));at=ranges[0][0];for(const [a,b] of ranges){if(a>at)words(row.slice(at,a));tokens.push({formula:row.slice(a,b)});at=b;}if(at<row.length)words(row.slice(at));});
+  for(let n=0;n<tokens.length;n++) {const token=tokens[n];
+   if(typeof token!=='string'){lineStart=bullet=false;numbered=0;formula(token.formula);continue;}
    if(/^\s+$/.test(token)){for(const c of token){index++;if(c==='\n'){indent=left;lineStart=true;numbered=0;if(tracking)curLine++;line();}else x+=(c==='\t'?wordGap*4:wordGap)*size;}
     // Wrapped lines stay under the text: after a list dot or number ("1." "a)"), and for indented lines.
     if(bullet||numbered===2||lineStart){indent=lineStart?x-lastShift:x;bullet=false;numbered=0;}continue;}
@@ -107,22 +157,28 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
    else numbered=0;
    const chars=Array.from(token),word=profile?composeWord(token,profile,rand):null;
    if(chars.length>1&&word?.kind==='original')originalWords++;if(chars.length>1&&word?.kind==='contextual')contextualWords++;if(word?.glyphs.some(g=>g.raster))rasterWords++;
-   const sources=chars.map((c,i)=>word?.glyphs[i]||(demoGlyphs[c]||[missingGlyph])[0]);
+   // Raised/lowered characters use the writer's own glyph of the base character (a 6 for ₆), small and shifted.
+   const sources=chars.map((c,i)=>{const sc=SCRIPTS[c];if(sc&&profile){const base=composeWord(sc.base,profile,rand).glyphs[0];if(base&&!base.raster)return scriptGlyph(base,sc.kind);}return word?.glyphs[i]||(demoGlyphs[c]||[missingGlyph])[0];});
+   // No two letters are exact copies. Letters that were written together as one movement stay as they are.
+   sources.forEach((g,i)=>{if(!g.glue&&!sources[i-1]?.glue)sources[i]=vary(g,hand,(profile?.glyphs[chars[i]]?.length||0)>1?.7:1.25);});
+   chars.forEach((c,i)=>{const over=i>0&&markOver(c,sources[i-1]);if(over)sources[i]=over;});
    const width=sources.reduce((n,g)=>n+g.advance*size,0);
-   if(x>indent&&x+width>right)line();
+   // A word moves to the next line as a whole, together with the full stop or comma behind it.
+   let tail=0;for(let k=n+1;typeof tokens[k]==='string'&&/^[.,;:!?)\]%“”"…]$/.test(tokens[k] as string);k++)tail+=(demoGlyphs[tokens[k] as string]?.[0].advance||20)*size;
+   const closing=/^[.,;:!?)\]%“”"…]$/.test(token)&&n>0&&!/^\s+$/.test(String(tokens[n-1]));
+   if(begun()&&!closing&&x+width*(1+spacing)*(1+.03*(1+mess*2.5))+tail>right)line();
+   if(prevDown>lh-93*size)room(78,0);
    const v=1+mess*2.5,scale=size*(1+(rand()-.5)*.06*v),angle=(rand()-.5)*.035*v,wordY=(rand()-.5)*Math.min(2.5,style?.baselineSpread||2.5)*v;
    const cos=Math.cos(angle),sin=Math.sin(angle);let wordOffset=0;
    for(let i=0;i<chars.length;i++) {
      const char=chars[i],id=String(index++),glyph=sources[i],advance=glyph.advance*scale;
-     let wrapped=false;if(x>indent&&x+advance>right){line();wordOffset=0;wrapped=true;}
+     let wrapped=false;if(begun()&&!closing&&x+advance>right){line();wordOffset=0;wrapped=true;}
      const letterY=glyph.source==='pen'?(mess?(rand()-.5)*16*mess*size:0):(rand()-.5)*3*v;
      const letterX=mess?(rand()-.5)*10*mess*size:0;
-     const glued=i>0&&!!sources[i-1].glue,join=i>0&&!wrapped&&!glued?joinStroke(sources[i-1],glyph,sources[i-1].advance*spacing):undefined,local=join?[...glyph.strokes,join]:glyph.strokes;
+     const glued=i>0&&!!sources[i-1].glue,join=i>0&&!wrapped&&!glued&&!SCRIPTS[char]&&!SCRIPTS[chars[i-1]]?joinStroke(sources[i-1],glyph,sources[i-1].advance*spacing):undefined,local=join?[...glyph.strokes,join]:glyph.strokes;
      const baseline=y+80*size+wordY+letterY;
      const strokes=local.map(stroke=>stroke.map(p=>({x:x+letterX+(p.x*cos-(p.y-80)*sin+wordOffset*(cos-1))*scale,y:baseline+((p.y-80)*cos+(p.x+wordOffset)*sin)*scale,p:p.p})));
-     const isFallback=s.profileId!=='demo'&&glyph.source==='demo'&&!SIMPLE_MARKS.has(char)&&!MATH_SIGNS.has(char);
-     const unsupported=glyph===missingGlyph||(!demoGlyphs[char]&&!profile?.glyphs[char]?.length&&glyph.source==='demo'&&!profile?.words?.some(w=>w.text.includes(char)));
-     if(isFallback)fallback.add(char);if(unsupported)missing.add(char);
+     const {isFallback,unsupported}=check(char,glyph);
      const raster=glyph.raster?{...glyph.raster,x:x+glyph.raster.x*scale,y:y+80*size+(glyph.raster.y-80)*scale+wordY,width:glyph.raster.width*scale,height:glyph.raster.height*scale}:undefined;
      if(tracking&&heads.has(curLine)){const key=`${curLine}:${page}:${Math.round(y)}`,top=y+80*size-66*size,bar=bars.get(key);if(bar){bar.width=Math.max(bar.width,x+advance-bar.x);}else bars.set(key,{page,x,y:top,width:advance,height:78*size});}
      glyphs.push({id,char,page,strokes,x,y,width:raster?.width||advance,height:raster?.height||s.size*1.2,fallback:isFallback,unsupported,raster,hiddenByRaster:glyph.hiddenByRaster});
@@ -132,11 +188,11 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
  };
  /** Writes text into a box without changing the running position (cells, worksheet fields). */
  const boxed=(text:string,l:number,r:number,startY:number,onPage:number)=>{
-  const saved={left,right,x,y,page,indent,lineStart,bullet,paging,tracking};
-  left=indent=x=l;right=r;y=startY;page=onPage;lineStart=true;bullet=false;paging=false;tracking=false;
-  const from=glyphs.length;flow(text);const lines=Math.round((y-startY)/lh)+1;
-  ({left,right,x,y,page,indent,lineStart,bullet,paging,tracking}=saved);
-  return {from,lines};
+  const saved={left,right,x,y,page,indent,lineStart,bullet,paging,tracking,lineFrom,lineDown,prevDown,raised,pageTop};
+  left=indent=x=l;right=r;y=startY;page=onPage;lineStart=true;bullet=false;paging=false;tracking=false;lineFrom=glyphs.length;lineDown=0;prevDown=0;raised=0;pageTop=false;
+  const from=glyphs.length;flow(text);const lines=Math.round((y-startY)/lh)+1,deep=lineDown>lh*.2;
+  ({left,right,x,y,page,indent,lineStart,bullet,paging,tracking,lineFrom,lineDown,prevDown,raised,pageTop}=saved);
+  return {from,lines,deep};
  };
  const naturalWidth=(text:string)=>{const keep=index,{from}=boxed(text,0,1e7,0,0),w=glyphs.slice(from).reduce((m,g)=>Math.max(m,g.x+g.width),0);glyphs.length=from;index=keep;return w;};
  /** A table: column widths from the content, text wrapped inside cells, rules drawn by hand. */
@@ -150,16 +206,20 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
   let widths=total<=avail?natural:natural.map(w=>Math.max(floor,w*avail/total));
   const sum=widths.reduce((a,b)=>a+b,0);if(sum>avail)widths=widths.map(w=>w*avail/sum);
   const edges=widths.reduce<number[]>((e,w)=>[...e,e.at(-1)!+w],[left]);
-  if(x>indent)line();
+  if(begun())line();
   for(let r=0;r<body.length;r++){
    for(let attempt=0;attempt<2;attempt++){
-    const from=glyphs.length,keep=index;let used=1;
-    for(let c=0;c<cols;c++){const cell=body[r][c];if(cell)used=Math.max(used,boxed(cell,edges[c]+pad,edges[c+1]-pad,y,page).lines);}
+    const from=glyphs.length,keep=index;let used=1,tall=false;
+    for(let c=0;c<cols;c++){const cell=body[r][c];if(cell){const b=boxed(cell,edges[c]+pad,edges[c+1]-pad,y,page);used=Math.max(used,b.lines);tall=tall||b.deep;}}
+    // Fractions and matrices: the row becomes as high as its ink needs and everything stands in its middle.
+    if(tall){const ys=glyphs.slice(from).flatMap(g=>g.strokes.flat().map(p=>p.y)),y1=Math.min(...ys),y2=Math.max(...ys);
+     used=Math.max(used,Math.ceil((y2-y1+10)/lh));const dy=y+80*size-lh*.72+(used*lh-(y2-y1))/2-y1;
+     for(const g of glyphs.slice(from)){g.y+=dy;g.strokes=g.strokes.map(st=>st.map(p=>({...p,y:p.y+dy})));if(g.raster)g.raster={...g.raster,y:g.raster.y+dy};}}
     const baseline=y+80*size,topRule=baseline-lh*.72,bottomRule=baseline+(used-1)*lh+lh*.28;
     if(attempt===0&&paging&&y+(used-1)*lh+80*size>last&&y>top){glyphs.length=from;index=keep;page++;y=top;continue;}
-    ink([handLine(edges[0],topRule,edges[cols],topRule,rand)]);
-    for(const e of edges)ink([handLine(e,topRule,e,bottomRule,rand)]);
-    if(r===body.length-1||y+used*lh+80*size>last)ink([handLine(edges[0],bottomRule,edges[cols],bottomRule,rand)]);
+    ink([freeLine(edges[0],topRule,edges[cols],topRule,hand,size)]);
+    for(const e of edges)ink([freeLine(e,topRule,e,bottomRule,hand,size)]);
+    if(r===body.length-1||y+used*lh+80*size>last)ink([freeLine(edges[0],bottomRule,edges[cols],bottomRule,hand,size)]);
     y+=(used-1)*lh;x=indent;line();break;
    }
   }
@@ -167,9 +227,11 @@ function layoutCore(note: Note, profiles: Profile[]):LayoutCore {
  // Plain paragraphs flow; blocks of "| … |" lines become tables. On a worksheet the text goes into the fields instead.
  const worksheet=s.paper==='custom'&&(note.fields||[]).some(f=>f.role!=='header');
  const blocks=worksheet?[]:cleanText(note.renderedText).split('\n');
+ // "|x-3| = |y|" also starts and ends with a bar: a table has at least two such lines with two cells each, or a line of dashes.
+ const isTable=(i:number)=>{if(!TABLE_ROW.test(blocks[i])||(i>0&&TABLE_ROW.test(blocks[i-1])&&!TABLE_RULE.test(blocks[i])))return false;let end=i;while(end<blocks.length&&TABLE_ROW.test(blocks[end]))end++;const rows=blocks.slice(i,end);return rows.some(r=>TABLE_RULE.test(r)&&/-/.test(r))||(rows.length>1&&rows.every(r=>tableCells(r).length>1));};
  for(let i=0;i<blocks.length;){
-  if(TABLE_ROW.test(blocks[i])){const start=i;while(i<blocks.length&&TABLE_ROW.test(blocks[i]))i++;table(blocks.slice(start,i));index++;continue;}
-  const start=i;while(i<blocks.length&&!TABLE_ROW.test(blocks[i]))i++;
+  if(isTable(i)){const start=i;while(i<blocks.length&&TABLE_ROW.test(blocks[i]))i++;table(blocks.slice(start,i));index++;continue;}
+  const start=i++;while(i<blocks.length&&!isTable(i))i++;
   const text=blocks.slice(start,i).join('\n')+(i<blocks.length?'\n':'');tracking=true;curLine=start;flow(text);tracking=false;
  }
  // Worksheet answers: each field's text is written into its box, as large as the box allows

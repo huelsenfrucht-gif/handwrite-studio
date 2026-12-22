@@ -2186,15 +2186,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
   .gn-tabbar .tb-new{width:54px;height:54px;margin:-14px 4px 0}
 }
 
-/* Mathe-Zeichen unter dem Textfeld (Wurzel, π, ≤ …), ruhig und neutral */
-.math-keys{margin:2px 0 10px}
-.math-toggle{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:0;border-radius:16px;background:var(--hs-soft,#f4f2ef);color:var(--hs-ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-.math-toggle .math-sym{font-family:var(--hs-serif);font-size:15px}
-.math-toggle .chev{transition:transform .15s;color:var(--hs-muted)}
-.math-keys.open .math-toggle .chev{transform:rotate(180deg)}
-.math-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-top:8px}
-.math-grid button{height:36px;border:0;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--hs-outline,#ece7e2);color:var(--hs-ink);font-size:17px;cursor:pointer}
-.math-grid button:active{background:var(--hs-soft,#f4f2ef)}
 @media (max-width:520px){
   .gn-tabbar .tb-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .gn-tabbar .tb-item{width:46px;height:48px;border-radius:16px}
@@ -2219,19 +2210,17 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .sp .sp-more[open] .sp-more-open{background:#f1ece6;color:#22201f}
 .sp .sp-more[open] .sp-more-open .chev{color:#22201f}
 
-/* Textfeld: Vergrößern oben rechts im Feld, Löschen unten rechts; Mathe-Knopf so breit wie „In Handschrift verwandeln“ */
+/* Textfeld: Vergrößern oben rechts im Feld, Löschen unten rechts */
 .sp-head .sp-count{margin-left:auto;font-size:12.5px;font-weight:600}
 .sp-textbox textarea#source-text{padding-right:46px}
 .sp-textbox .sp-expand{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:10px;background:#22201f;color:#fff;cursor:pointer;box-shadow:0 2px 6px rgba(34,32,31,.18)}
 .sp-textbox .sp-expand:active{transform:scale(.95)}
 .sp-textbox .sp-clear{top:auto;bottom:12px;right:8px;width:28px;height:28px}
-.sp .math-keys{margin:6px 0 8px}
-.sp .math-toggle{display:flex;width:100%;justify-content:center;height:44px;border-radius:12px;font-size:14px;background:#f1ece6}
-.sp .math-keys+.generate{margin-top:0}
-.sp .math-keys{margin-bottom:0}
 /* Aufnahme-Leiste mit Taskleiste unten: rechts gibt es keinen Knopf mehr daneben, also volle Breite wie das Raster (mittig) */
 .gn-shell.tabbed .gn-main .tr-banner,.gn-shell.tabbed:not(.collapsed) .gn-main .tr-banner{margin-left:0;margin-right:0}
 /* Aufnahme-Leiste bleibt beim Scrollen oben stehen (über den Kacheln, unter Menüs und Fenstern) */
 .gn-shell.tabbed .gn-main .tr-banner{position:sticky;top:calc(10px + env(safe-area-inset-top));z-index:30}
 /* Was oberhalb der Leiste durchscrollt, verdecken: zwei Schatten in Hintergrundfarbe hinter der Leiste (auch hinter den runden Ecken) */
 .gn-shell.tabbed .gn-main .tr-banner{box-shadow:0 1px 0 var(--hs-line),0 14px 34px -22px #22201f66,0 -24px 0 0 rgb(248,247,245),0 -70px 0 0 rgb(248,247,245)}
+/* Formulas in the text fields: fonts that have the marks above letters (a⃗) and signs such as ℝ or ⇌. */
+#source-text,.ai-reply,.modal-content textarea,textarea[id^="field-"]{font-family:-apple-system,system-ui,"STIX Two Math","Arial Unicode MS","Apple Symbols",sans-serif}
